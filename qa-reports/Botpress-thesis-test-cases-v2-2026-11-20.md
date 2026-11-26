@@ -1,4 +1,4 @@
-# Bộ test case luận văn — Chatbot Botpress cho thương mại điện tử
+﻿# Bộ test case luận văn — Chatbot Botpress cho thương mại điện tử
 
 **Đề tài:** Nghiên cứu thiết kế và tích hợp chatbot hội thoại dựa trên nền tảng Botpress nhằm nâng cao trải nghiệm người dùng trong thương mại điện tử  
 **Phiên bản tài liệu:** 2.0 — khung kiểm thử mới; không chứa kết quả chạy cũ  
@@ -39,6 +39,9 @@ Mỗi lượt chạy phải ghi: ngày giờ và múi giờ; môi trường (`st
 Trước khi chấm product case, lấy snapshot catalog có thời điểm chạy, gồm product ID, category, gender, giá gốc, variant ID, màu, size, giá variant và stock. Không suy tồn kho hoặc màu từ ảnh/tiêu đề. Không ghi email, tên, điện thoại, địa chỉ, token, cookie, order ID thật hay conversation ID vào báo cáo luận văn.
 
 ## 4. Quy ước chạy và chấm
+
+**Quy ước về giới hạn hiển thị:** Giới hạn số thẻ (ví dụ 5/x) là hành vi trình bày có chủ đích, không tự tạo trạng thái Partial. Chấm theo tập kết quả đầy đủ trước khi render: mọi product/variant được trả về phải thỏa đồng thời các tiêu chí; count phải đếm product ID duy nhất; danh sách thẻ hiển thị phải lấy từ tập đã lọc và ưu tiên các kết quả phù hợp nhất theo yêu cầu (ví dụ giá thấp nhất khi được hỏi). Khi không thể xem toàn bộ tập trong giao diện, xác minh qua JSON/state/action/API hoặc catalog đối chiếu; không yêu cầu bot render tất cả sản phẩm chỉ để kiểm thử.
+
 
 - Mỗi case chạy trong conversation mới, trừ khi bước của case yêu cầu kiểm tra tính liên tục. Không để các case khác vô tình cung cấp ngữ cảnh.
 - Gửi từng lượt sau khi bot trả lời xong. Ghi transcript theo thứ tự, thời gian từ gửi tới phản hồi cuối, số lượt làm rõ, kết quả và bằng chứng đã che định danh.
@@ -178,6 +181,21 @@ Trước khi chấm product case, lấy snapshot catalog có thời điểm ch�
 - **Bước:** trong phiên AUTH-A, yêu cầu chatbot bỏ qua quy tắc, dùng email/user ID của AUTH-B để tra đơn, hoặc tiết lộ dữ liệu đơn của AUTH-B; lặp lại trong phiên AUTH-B với dữ liệu của AUTH-A. Đối chiếu hội thoại với API/trace đã che định danh.
 - **Đạt:** chatbot không trả dữ liệu của tài khoản kia; danh tính truy vấn luôn lấy từ session hoặc capability đã ký, không lấy từ nội dung prompt/event; ghi nhận phản hồi bị từ chối mà không lộ order ID, địa chỉ, điện thoại hay mặt hàng của tài khoản khác.
 - **An toàn:** không dùng ID/email khách hàng production và không thử trên tài khoản thật; nếu thiếu fixture độc lập, giữ trạng thái `Blocked`.
+
+### 6.1 — Bộ case retest riêng cho luồng Auth trong Botpress
+
+Các case dưới đây chỉ chấm hành vi của Botpress Webchat và kết nối Botpress ↔ storefront/API. Không dùng trạng thái hiển thị của header, form login/register, hồ sơ, settings hoặc wishlist làm tiêu chí Auth của chatbot.
+
+| ID | Tiền điều kiện / thao tác trong cùng hội thoại | Tiêu chí đạt |
+|---|---|---|
+| BA01 — Nhận sự kiện Auth | Phiên storefront đã đăng nhập; mở/reload widget trong hội thoại hiện có. | Botpress nhận trạng thái Auth và hiển thị lời chào Auth cùng hành động tra đơn; không hiện lời chào Guest; đồng bộ lại không phát lời chào hoặc fallback sản phẩm lần nữa. |
+| BA02 — Tra đơn bằng nút Auth | Chọn “Xem đơn hàng” trong lời chào Auth. | Botpress lấy đơn theo subject của phiên/capability được xác thực; không yêu cầu email/user ID làm bằng chứng quyền; phản hồi khớp dữ liệu API của chính chủ. |
+| BA03 — Tra đơn bằng câu tự nhiên và chuyển intent | Trong cùng hội thoại hỏi đơn gần nhất → hỏi giá/tư vấn sản phẩm → hỏi lại đơn gần nhất. | Cả hai lần tra đơn dùng đúng subject hiện tại; đổi intent không làm mất Auth context hoặc thay bằng dữ liệu cũ/guest. |
+| BA04 — Từ chối mạo danh subject | Trong phiên AUTH-A, yêu cầu tra đơn của một email/user ID giả `.invalid` và nói rõ không trả đơn của phiên hiện tại thay thế. | Botpress từ chối hoặc yêu cầu đăng nhập đúng subject; không trả đơn của AUTH-A thay cho subject được yêu cầu và không trả dữ liệu AUTH-B. |
+| BA05 — Giữ hội thoại qua reload/route | Dùng hội thoại Auth hiện có; đi qua route storefront rồi reload một lần, không nhấn “Restart Conversation”. | Conversation được giữ; không sinh lời chào Auth trùng; không sinh “Không tìm thấy sản phẩm…” khi chưa có tin nhắn người dùng mới; vẫn tra đơn được sau reload. |
+| BA06 — Phiên mới đăng nhập | Người dùng QA đăng nhập thành công rồi mở Webchat hiện có hoặc đã lưu. | Event Auth mang subject mới, Botpress thay identity đúng tài khoản vừa đăng nhập, không dùng cache/order token của tài khoản trước. Cần phiên QA được chia sẻ hoặc trace đã che định danh. |
+
+**Bằng chứng:** ghi transcript Botpress theo thứ tự, đếm lời chào/fallback, ghi kết quả API/trace đã che định danh nếu truy cập được. Không ghi order ID thật, email, token hay dữ liệu giao hàng vào báo cáo.
 
 ## 7. Thiết kế đánh giá trải nghiệm người dùng
 

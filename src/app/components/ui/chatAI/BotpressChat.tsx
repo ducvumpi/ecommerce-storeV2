@@ -315,11 +315,14 @@ export default function ChatBot() {
         (storedIdentity?.startsWith('auth:') ?? false) ||
         (lastIdentity?.startsWith('auth:') ?? false) ||
         authenticatedSessionSeen.current
+      const conversationWasResetForLogout = logoutResetConversations.current.has(conversationId)
 
       // Keep shopping context during idle periods, but start a clean guest
       // conversation when an authenticated session ends so order details and
-      // authenticated greetings do not remain in the transcript.
-      if (!user && previouslyAuthenticated) {
+      // authenticated greetings do not remain in the transcript. The reset
+      // conversation is marked before the state update so this effect does not
+      // restart it again while the previous auth identity is still in storage.
+      if (!user && previouslyAuthenticated && !conversationWasResetForLogout) {
         const webchat = window.botpress
         if (webchat?.restartConversation && webchat.conversationId === conversationId) {
           logoutResetSourceConversation.current = conversationId

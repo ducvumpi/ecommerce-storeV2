@@ -44,3 +44,11 @@ Lượt này là smoke test có thay đổi giỏ hàng tạm thời, không ph�
 - [Báo cáo Guest](./Botpress-thesis-guest-test-run-2026-11-20.md)
 - [Báo cáo Auth](./Botpress-thesis-auth-test-run-2026-11-20.md)
 - [Tổng kết Guest/Auth](./Botpress-thesis-guest-auth-summary-2026-11-20.md)
+
+## Retest bổ sung: redirect sau login và đồng bộ giỏ hàng tài khoản mới
+
+- **Sửa mã nguồn:** sau khi sign-in trả session thành công, login dùng điều hướng toàn trang về `/`; cart dùng `maybeSingle()` cho tài khoản chưa có cart, refetch theo sự kiện đăng nhập/đăng xuất và subscribe thay đổi ở `cart`, `cart_items`, `product_variants`.
+- **Kiểm tra kỹ thuật:** `npx.cmd tsc --noEmit` đạt.
+- **Kiểm tra production:** tab được chia sẻ vẫn đăng nhập tài khoản `ducvumpi3107`, không phải tài khoản mới `user@gmail.com`. Mở trực tiếp `/auth/login` trong phiên đã đăng nhập này chuyển về `/`; đây chỉ xác nhận guard của phiên đã có, chưa tái hiện submit login của tài khoản mới.
+- **Giỏ hàng:** tài khoản trong tab chia sẻ hiển thị giỏ trống. Chưa xác nhận realtime cho `user@gmail.com` vì phiên của tài khoản đó chưa được chia sẻ. Không yêu cầu hoặc ghi nhận mật khẩu.
+- **Trạng thái:** phần sửa đã có trong workspace; cần retest end-to-end trên tab `user@gmail.com` sau khi phiên đó được chia sẻ. Chưa xác nhận hành vi production của build mới bằng tài khoản mới.

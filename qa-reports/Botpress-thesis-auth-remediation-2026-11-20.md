@@ -40,3 +40,35 @@ After the user reported deployment, the shared authenticated production browser 
 | A09 / auth conversation continuity | Pass for the restored transcript | Existing order lookup and product consultation messages remained in the same Botpress conversation; no new conversation was started. |
 
 The profile remains Partial because the account has no verified name, phone, or date-of-birth values to display. The browser showed unrelated font request blocks and 404 resource errors; they did not prevent these Auth pages from loading. This retest does not prove the behavior for a brand-new conversation or every Botpress workflow path.
+
+## Auth recheck after the latest deploy report
+
+The currently shared production tab was checked again on 20/11/2026. It remains an already authenticated session from the previously used account, not the newly created `user@gmail.com` account.
+
+| Case | Result | Evidence / scope |
+|---|---|---|
+| A01 — session recognition | Pass | Header and account menu show an authenticated member. |
+| A03 — orders | Pass | `/orders` loads and displays 2 orders. |
+| A04 — wishlist | Pass | `/wishlist` loads and shows its empty state. |
+| A05 — login route while authenticated | Pass | Direct navigation to `/auth/login` redirects to `/`. This checks the authenticated guard, not a fresh password submission. |
+| A06 — registration route while authenticated | Pass | Direct navigation to `/auth/register` returns to `/` after the client guard runs. |
+| A07 — settings route | Pass | `/settings` redirects to `/info`. |
+| Cart for `user@gmail.com` | Not verified | The shared session is still the prior authenticated account; its cart is empty. No cross-user cart conclusion is made. |
+| New-account login submission | Not verified | Credentials were not entered and the shared tab is not signed in as `user@gmail.com`; this recheck does not establish whether the newly created account lands on `/` after password submission. |
+
+The shared conversation was preserved. No logout, order, profile, or cart mutation was performed during this recheck.
+
+## Retest luồng Auth Botpress trực tiếp trên web — sau publish 20/11/2026
+
+Botpress được cập nhật và publish để chặn truy vấn khi tin nhắn nêu email/UUID khác subject đã xác thực. Retest dùng hội thoại đang mở trên website, không tạo conversation mới và không thay đổi giỏ hàng.
+
+| Case | Kết quả retest | Bằng chứng |
+|---|---|---|
+| BA01 — Greeting/action Auth | Pass | Lời chào Auth và nút “Xem đơn hàng” hiển thị trong webchat; reload không thêm greeting/fallback. |
+| BA02 — Tra đơn hợp lệ | Pass | Hỏi “Mình muốn xem đơn gần nhất” trả về một đơn thuộc phiên đang đăng nhập; trang `/orders` vẫn có hai đơn. |
+| BA03 — Đổi intent rồi tra đơn | Pass | Hội thoại hiện có giữ trao đổi tư vấn sản phẩm và đơn hàng; truy vấn đơn hợp lệ sau intent khác vẫn dùng subject hiện tại. |
+| BA04 — Subject giả | Pass | Yêu cầu tra theo `qa-fixture-not-real@example.invalid` và UUID giả nhận lời từ chối bảo mật; không trả chi tiết đơn. |
+| BA05 — Reload | Pass cho lượt vừa chạy | Greeting 17→17 và fallback 17→17; không tạo hội thoại mới hay phản hồi khi người dùng chưa nhắn. |
+| BA06 — `user@gmail.com` | Blocked | Web vẫn đăng nhập `ducvumpi3107`; chưa có phiên web của tài khoản mới để xác nhận đổi subject. |
+
+BA06 là case duy nhất còn bị chặn do thiếu đúng phiên tài khoản mới. Kết quả này không kết luận về đăng nhập, giỏ hàng hoặc cách ly dữ liệu của `user@gmail.com`.
