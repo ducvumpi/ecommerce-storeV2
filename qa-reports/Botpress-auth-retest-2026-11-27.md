@@ -68,3 +68,32 @@ Bản deploy hiện tại **chưa đạt tiêu chí cách ly Auth/Guest**. Sau l
 Nguồn lỗi xác định trong [BotpressChat.tsx](../src/app/components/ui/chatAI/BotpressChat.tsx): nhánh logout gọi `webchat.isOpen()` mà không kiểm tra SDK production có cung cấp hàm này hay không. Ngoại lệ làm dừng reset conversation; luồng Guest sau đó tiếp tục dùng conversation Auth cũ.
 
 Đã sửa local để kiểm tra `isOpen` trước khi gọi và **fail closed**: nếu không xác nhận được conversation mới sau logout thì không gửi event Guest vào conversation Auth cũ, đóng widget nếu SDK hỗ trợ, và báo tải lại trang. `tsc --noEmit` và `git diff --check` đạt sau sửa. Hotfix này chưa deploy; production vẫn đang ở trạng thái FAIL nêu trên và cần triển khai rồi retest logout → tra đơn Guest.
+## Retest sau hotfix deploy — 27/11/2026 (production)
+
+| Case | Trạng thái | Bằng chứng |
+|---|---|---|
+| Guest sau tải trang | PASS (smoke) | Chat mở bằng lời chào Guest; transcript mới không có nội dung Auth cũ. |
+| Guest gửi yêu cầu tra đơn | INCONCLUSIVE | Tin nhắn được gửi và hiện Delivered nhưng chưa thấy phản hồi trong 5 giây. Trang chuyển qua `/auth/login`, rồi quay lại trang chủ với header Thành viên dù không nhập thông tin đăng nhập trong bước này. Không thấy dữ liệu đơn Auth trong hội thoại Guest quan sát được. |
+
+Do trạng thái phiên thay đổi ngoài thao tác kiểm thử, lượt này **chưa xác nhận được** Guest bị từ chối tra cứu đơn sau logout. Kết quả FAIL của lượt production trước vẫn được giữ làm bằng chứng hồi quy; cần một lượt ổn định với trạng thái Guest xuyên suốt để đóng case.
+## Retest khi tài khoản đã đăng nhập — 27/11/2026 (production)
+
+| Case | Trạng thái | Bằng chứng |
+|---|---|---|
+| Auth: action xem đơn | PASS | Hội thoại Auth mới trả tóm tắt đơn trong tài khoản đang đăng nhập; đã lược bỏ nội dung đơn. |
+| Auth: sản phẩm rồi chuyển sang đơn | PASS | Câu hỏi sản phẩm trả thẻ/giá; action xem đơn đã xác nhận trả đơn Auth trong cùng phiên. |
+| Logout → conversation Guest | PASS (smoke) | Sau logout, header chuyển Guest và transcript mới bắt đầu bằng lời chào Guest; không còn transcript Auth trong hội thoại đang mở. |
+| Guest: tìm sản phẩm | PASS | Sau logout, câu hỏi sản phẩm trả thẻ/giá. |
+| Guest: tra đơn lần đầu sau logout | FAIL (không ổn định) | Tin nhắn Delivered nhưng không có phản hồi sau 11 giây; không có dữ liệu đơn trong transcript. |
+| Guest: tra đơn lần tiếp theo | PASS | Sau khi luồng Guest hoạt động ổn định, bot yêu cầu đăng nhập; không trả dữ liệu đơn Auth. |
+
+### Kết luận retest
+
+Các kiểm tra Auth đạt và lượt này không tái hiện rò dữ liệu đơn sau logout. Guest vẫn dùng được tìm kiếm sản phẩm và bị từ chối tra cứu đơn. Tuy vậy, lần tra đơn Guest đầu tiên sau logout vẫn im lặng; chưa thể đóng hoàn toàn lỗi chập chờn lượt đầu. Không tạo hoặc sửa đơn trong đợt kiểm tra.
+## Chẩn đoán câu tra đơn Guest không phản hồi
+
+- Trong Botpress Studio, trace của câu tra đơn Guest đi qua `Identify User` với `userFound === false`, vào nhánh `Orders`, rồi trả lời yêu cầu đăng nhập. Nhánh phân quyền Orders hoạt động trong lượt trace này.
+- Storefront mở composer trước khi chắc chắn event danh tính Guest đã xử lý xong ở lần vào Guest đầu tiên. Sau logout, hàm `waitForBotpressReply` chỉ chờ **bất kỳ** tin Botpress nào trong conversation mới; lời chào tự động có thể thỏa điều kiện này trước khi event `__guest__` hoàn thành và khiến composer mở sớm.
+- Vì vậy câu hỏi ngay sau lời chào có thể được Webchat nhận (hiện `Delivered`) nhưng chạy đua với bước chuyển conversation/danh tính. `Delivered` chỉ xác nhận tin đã được nhận/gửi, không chứng minh flow đã xử lý và phát phản hồi. Khi gửi câu tiếp theo, Guest identity thường đã ổn định nên nhánh Orders trả thông báo đăng nhập như mong đợi.
+
+Đây là nguyên nhân có xác suất cao nhất dựa trên trace Botpress và thứ tự xử lý trong [BotpressChat.tsx](../src/app/components/ui/chatAI/BotpressChat.tsx); cần sửa readiness handshake để chỉ mở composer sau tín hiệu xác nhận đồng bộ Guest, không dùng lời chào chung làm tín hiệu đó.
