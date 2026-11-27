@@ -46,3 +46,25 @@ I04/I10 cần tài khoản QA-B riêng; I06/I07 cần staging hoặc trace/API f
 Đã cập nhật [BotpressChat.tsx](../src/app/components/ui/chatAI/BotpressChat.tsx) để giữ Webchat đóng trong lúc tạo conversation Guest và mở lại sau khi nhận được phản hồi Botpress đầu tiên; nếu quá thời hạn chờ, báo người dùng thử gửi lại. Mục đích là ngăn tin nhắn đầu tiên chạy đua với quá trình đổi identity.
 
 `tsc --noEmit` và `git diff --check` đạt. Bản sửa mới này là local, chưa deploy; cần retest logout → hỏi đơn trên production sau deploy. ESLint chưa chạy được vì repo thiếu cấu hình ESLint 9 (`eslint.config.js`).
+
+## Retest sau deploy — 27/11/2026 (production)
+
+### Kết quả
+
+| Case | Trạng thái | Bằng chứng |
+|---|---|---|
+| Auth: mở hội thoại mới và dùng action xem đơn | PASS | Bot trả tóm tắt đơn của tài khoản đang đăng nhập. Nội dung/định danh đơn được lược bỏ khỏi báo cáo. |
+| Auth: hỏi thông tin sản phẩm trong cùng hội thoại | PASS | Bot trả thẻ sản phẩm và thông tin giá/biến thể. |
+| Logout trên trang công khai | PARTIAL | Header chuyển sang trạng thái Guest và URL vẫn ở trang chủ, nhưng console ghi lỗi đồng bộ Botpress identity: `e.isOpen is not a function`. |
+| Guest: transcript sau logout | FAIL — nghiêm trọng | Hội thoại đang mở vẫn hiển thị dữ liệu hội thoại Auth trước đó sau khi logout. |
+| Guest: hỏi tra cứu đơn sau logout | FAIL — nghiêm trọng | Gửi câu hỏi trong trạng thái Guest nhưng bot vẫn trả dữ liệu đơn của phiên Auth trước đó. Không ghi mã đơn, tên sản phẩm hay tổng tiền tại đây. |
+| Guest: tìm sản phẩm | CHƯA KIỂM TRA ở phiên Guest sau logout | Không dùng kết quả từ phiên Auth để kết luận. |
+
+### Kết luận
+
+Bản deploy hiện tại **chưa đạt tiêu chí cách ly Auth/Guest**. Sau logout, transcript cũ còn hiển thị và yêu cầu tra cứu đơn của Guest đã nhận dữ liệu Auth. Dừng nghiệm thu luồng Auth/Guest cho tới khi conversation được reset/cách ly trước khi cho Guest gửi yêu cầu, identity Botpress đồng bộ thành công, và retest chứng minh Guest bị từ chối tra đơn. Đây là kiểm tra trên production; không tạo hoặc thay đổi đơn hàng.
+### Hotfix local sau retest
+
+Nguồn lỗi xác định trong [BotpressChat.tsx](../src/app/components/ui/chatAI/BotpressChat.tsx): nhánh logout gọi `webchat.isOpen()` mà không kiểm tra SDK production có cung cấp hàm này hay không. Ngoại lệ làm dừng reset conversation; luồng Guest sau đó tiếp tục dùng conversation Auth cũ.
+
+Đã sửa local để kiểm tra `isOpen` trước khi gọi và **fail closed**: nếu không xác nhận được conversation mới sau logout thì không gửi event Guest vào conversation Auth cũ, đóng widget nếu SDK hỗ trợ, và báo tải lại trang. `tsc --noEmit` và `git diff --check` đạt sau sửa. Hotfix này chưa deploy; production vẫn đang ở trạng thái FAIL nêu trên và cần triển khai rồi retest logout → tra đơn Guest.

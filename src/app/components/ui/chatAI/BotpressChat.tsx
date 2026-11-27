@@ -361,8 +361,13 @@ export default function ChatBot() {
         if (webchat?.restartConversation && webchat.conversationId === conversationId) {
           // Keep the composer closed until the new Guest identity has been
           // processed, so the first user message cannot race the reset.
-          reopenChatAfterIdentitySync.current = webchat.isOpen()
-          if (reopenChatAfterIdentitySync.current) webchat.close()
+          // Botpress Webchat does not expose isOpen() in every SDK build.
+          // Treat an unknown state as open so logout still closes the widget
+          // before restarting, instead of aborting identity synchronization.
+          reopenChatAfterIdentitySync.current = typeof webchat.isOpen === 'function'
+            ? webchat.isOpen()
+            : true
+          if (reopenChatAfterIdentitySync.current && typeof webchat.close === 'function') webchat.close()
           logoutResetSourceConversation.current = conversationId
           let unsubscribeConversation: (() => void) | undefined
           let conversationTimeout: ReturnType<typeof setTimeout> | undefined
@@ -402,6 +407,13 @@ export default function ChatBot() {
               return
             }
             console.error('Failed to restart the Botpress conversation after logout:', error)
+            // Never send a Guest event into an Auth conversation. If reset is
+            // not confirmed, keep the chat closed and fail closed; otherwise
+            // the old transcript/capabilities can remain available to Guest.
+            if (typeof webchat.close === 'function') webchat.close()
+            reopenChatAfterIdentitySync.current = false
+            toast.error('Chatbot chưa thể chuyển sang chế độ khách. Vui lòng tải lại trang trước khi tiếp tục.')
+            return
           } finally {
             if (conversationTimeout) clearTimeout(conversationTimeout)
             unsubscribeConversation?.()
