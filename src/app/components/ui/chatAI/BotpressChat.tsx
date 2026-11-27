@@ -67,6 +67,32 @@ function readStoredIdentity(key: string) {
   }
 }
 
+function waitForBotpressReply(conversationId: string, timeoutMs = 10_000) {
+  return new Promise<boolean>((resolve) => {
+    const webchat = window.botpress
+    if (!webchat) {
+      resolve(false)
+      return
+    }
+
+    let unsubscribe: (() => void) | void
+    let settled = false
+    const finish = (received: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeout)
+      if (typeof unsubscribe === 'function') unsubscribe()
+      resolve(received)
+    }
+    const timeout = setTimeout(() => finish(false), timeoutMs)
+    unsubscribe = webchat.on('message', (message: any) => {
+      if (message?.conversationId !== conversationId) return
+      if (message?.authorId && message.authorId === webchat.userId) return
+      finish(true)
+    })
+  })
+}
+
 export default function ChatBot() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [botReady, setBotReady] = useState(false)
@@ -82,6 +108,7 @@ export default function ChatBot() {
   const authenticatedSessionSeen = useRef(false)
   const logoutResetSourceConversation = useRef<string | null>(null)
   const logoutResetConversations = useRef(new Set<string>())
+  const reopenChatAfterIdentitySync = useRef(false)
   const messageListenerAdded = useRef(false)
   const readyListenerAdded = useRef(false)
   const brandingObserver = useRef<MutationObserver | null>(null)
@@ -332,6 +359,10 @@ export default function ChatBot() {
       if (!user && previouslyAuthenticated && !conversationWasResetForLogout) {
         const webchat = window.botpress
         if (webchat?.restartConversation && webchat.conversationId === conversationId) {
+          // Keep the composer closed until the new Guest identity has been
+          // processed, so the first user message cannot race the reset.
+          reopenChatAfterIdentitySync.current = webchat.isOpen()
+          if (reopenChatAfterIdentitySync.current) webchat.close()
           logoutResetSourceConversation.current = conversationId
           let unsubscribeConversation: (() => void) | undefined
           let conversationTimeout: ReturnType<typeof setTimeout> | undefined
@@ -421,8 +452,19 @@ export default function ChatBot() {
           isLoggedIn: false,
         }
       }
+      const guestReply = !user && reopenChatAfterIdentitySync.current
+        ? waitForBotpressReply(conversationId)
+        : null
       await window.botpress!.sendEvent(payload)
       sentIdentities.current.set(key, identity)
+      if (reopenChatAfterIdentitySync.current) {
+        const guestReady = guestReply ? await guestReply : true
+        reopenChatAfterIdentitySync.current = false
+        if (!guestReady) {
+          toast.error('Chatbot đang kết nối lại. Nếu chưa thấy phản hồi, vui lòng gửi lại tin nhắn.')
+        }
+        window.botpress?.open()
+      }
       if (user) chatOrderTokenRefresh.current.set(conversationId, Date.now())
       else chatOrderTokenRefresh.current.delete(conversationId)
       if (!user) {

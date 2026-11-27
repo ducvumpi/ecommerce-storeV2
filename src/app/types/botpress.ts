@@ -16,6 +16,7 @@ declare global {
   interface Window {
   botpress?: {
     readonly conversationId?: string
+    readonly userId?: string
     readonly botId?: string
     readonly clientId?: string
     on: (event: string, callback: (data?: any) => void) => (() => void) | void

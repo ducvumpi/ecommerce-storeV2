@@ -33,3 +33,16 @@
 ## Còn thiếu
 
 I04/I10 cần tài khoản QA-B riêng; I06/I07 cần staging hoặc trace/API fault fixture. Không kết luận các case này đã đạt.
+
+## Retest logout sau deploy — 27/11/2026
+
+- Phiên Auth production: action xem đơn thành công; hỏi giá Daily rồi hỏi đơn lại cùng conversation cũng thành công.
+- Logout trên trang công khai giữ nguyên route và chuyển header/Webchat sang Guest.
+- Câu hỏi đơn đầu tiên sau logout không nhận phản hồi trong lượt retest. Câu hỏi sản phẩm kế tiếp được trả lời; câu hỏi đơn tiếp theo nhận hướng dẫn đăng nhập, không có dữ liệu đơn Auth cũ.
+- API `/api/chat/orders` không credential trả `401`.
+
+### Sửa lượt đầu sau logout
+
+Đã cập nhật [BotpressChat.tsx](../src/app/components/ui/chatAI/BotpressChat.tsx) để giữ Webchat đóng trong lúc tạo conversation Guest và mở lại sau khi nhận được phản hồi Botpress đầu tiên; nếu quá thời hạn chờ, báo người dùng thử gửi lại. Mục đích là ngăn tin nhắn đầu tiên chạy đua với quá trình đổi identity.
+
+`tsc --noEmit` và `git diff --check` đạt. Bản sửa mới này là local, chưa deploy; cần retest logout → hỏi đơn trên production sau deploy. ESLint chưa chạy được vì repo thiếu cấu hình ESLint 9 (`eslint.config.js`).
