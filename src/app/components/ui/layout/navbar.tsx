@@ -101,7 +101,11 @@ export default function Navbar() {
     setDropdownOpen(false);
     setMobileOpen(false);
     await supabase.auth.signOut();
-    router.push("/collections");
+    // Keep public pages mounted so Botpress can finish its auth -> guest
+    // conversation reset. Navigating to the same public route can abort the
+    // webchat initialize request while that reset is in flight.
+    const isAccountRoute = /^\/(?:account|info|orders|settings|wishlist|cart)(?:\/|$)/.test(pathname);
+    if (isAccountRoute) router.replace("/collections");
   };
 
   const firstName = user?.user_metadata?.first_name || user?.email?.split("@")[0] || "Người dùng";

@@ -299,7 +299,9 @@ export default function ChatBot() {
     // A pending auth send may still replace the stored guest state.
     if (
       previousIdentity === identity && pendingIdentities.current.size === 0 &&
-      (user || (!authenticatedSessionSeen.current && guestEventWasSent))
+      (user
+        ? chatOrderTokenRefresh.current.has(conversationId)
+        : (!authenticatedSessionSeen.current && guestEventWasSent))
     ) return
     pendingIdentities.current.add(pendingKey)
 
@@ -309,7 +311,12 @@ export default function ChatBot() {
       if (desiredIdentity.current !== identity) return
       // A different tab may have finished sending while this tab waited.
       const storedIdentity = readStoredIdentity(key) ?? sentIdentities.current.get(key)
-      if (storedIdentity === identity && (user || (!authenticatedSessionSeen.current && guestEventWasSent))) return
+      if (
+        storedIdentity === identity &&
+        (user
+          ? chatOrderTokenRefresh.current.has(conversationId)
+          : (!authenticatedSessionSeen.current && guestEventWasSent))
+      ) return
       const lastIdentity = readStoredIdentity(lastIdentityStorageKey())
       const previouslyAuthenticated =
         (storedIdentity?.startsWith('auth:') ?? false) ||
@@ -454,12 +461,10 @@ export default function ChatBot() {
     const identity = `auth:${user.id}:${user.email ?? ''}`
     const identityKey = identityStorageKey(conversationId)
     const pendingIdentityKey = `${identityKey}:${identity}`
-    // The conversation identity sync above already supplies a fresh token on
-    // page load. Start the refresh clock here so it cannot race that event and
-    // send a second auth trigger (which can replay greetings/fallback branches).
-    if (!chatOrderTokenRefresh.current.has(conversationId)) {
-      chatOrderTokenRefresh.current.set(conversationId, Date.now())
-    }
+    // Do not pre-mark the capability as fresh. On a page reload the identity
+    // sync must send a tokenRefreshOnly event even when the saved identity is
+    // unchanged; otherwise an expired token can remain in the conversation.
+    // The pending identity marker prevents this refresh loop from racing it.
     let active = true
     let refreshing = false
 
