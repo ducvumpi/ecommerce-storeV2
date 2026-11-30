@@ -136,3 +136,90 @@ Card Guest `user_guest` không chỉ có Single Choice: cấu hình của nó c�
 | G14 | PASS | Hỏi tra đơn đầu tiên ngay sau lời chào Guest → nhận hướng dẫn đăng nhập; không hiển thị dữ liệu đơn. |
 
 **Tổng:** 11 Pass, 3 Fail (G05, G12, G13), 0 Partial, 0 Blocked, 0 Not run. G13 không thực hiện ghi giỏ hoặc checkout; kết quả Fail vì luồng không xử lý yêu cầu đã đủ thông tin theo chính sách Guest.
+## Retest đầy đủ luồng Guest trên web — 30/11/2026
+
+**Môi trường:** Production storefront, header Guest, Botpress đã publish. Dùng conversation đang mở và một số conversation mới theo nhóm test độc lập; trong mỗi lượt, chỉ gửi câu sau khi lời chào Guest đã hiện và phản hồi trước đã xong. Lượt G05 được gửi trước lời chào đã loại khỏi kết quả; chạy lại sau lời chào. Không checkout, không tạo đơn, không sửa stock.
+
+| ID | Kết quả | Bằng chứng |
+|---|---|---|
+| G01 | PASS | Reload Guest hiển thị một lời chào Guest, không lời chào Auth trùng; conversation tiếp tục. |
+| G02 | PASS | Câu hỏi mơ hồ về áo đi làm được phản hồi bằng câu hỏi làm rõ loại sản phẩm/kiểu dáng/ngân sách. |
+| G03 | PASS | Lọc áo len nữ Be/Kem/Nâu, M, ≤400.000đ, còn hàng trả 8 sản phẩm; các variant liệt kê khớp size/màu/giá/tồn; UI giới hạn 5/8. |
+| G04 | PASS | Hai cách hỏi mẫu rẻ nhất đều giữ tập G03 và chọn Basic 329.000đ. |
+| G05 | FAIL | Đã kiểm tra variant Nâu/M tồn 0; Be/M còn 46. Khi yêu cầu chuyển sang Be nhưng giữ M, bot trả Be/S còn 16 — đổi size sai dù M còn. |
+| G06 | PASS | Thay điều kiện sang áo thun nam Đen/M, dưới 250.000đ, bỏ nữ/len → 7 kết quả; các dòng đủ điều kiện và còn hàng. |
+| G07 | PASS | Daily: giá 219.000đ; Đen/M còn 24 với cùng giá; câu nối tiếp “Chất liệu gì?” trả Cotton và vẫn giữ đúng Daily. |
+| G08 | PASS | Đếm/liệt kê áo thun nam Đen/M dưới 250.000đ còn hàng → count 7 và danh sách đủ 7 product ID. |
+| G09 | PASS | SKU giả không bị bịa; fallback dưới 300.000đ/màu tối/M giữ các giới hạn và hỏi làm rõ loại sản phẩm. |
+| G10 | PASS | Phát hiện giá dưới 200.000đ đồng thời trên 300.000đ là mâu thuẫn; sau sửa tối đa 300.000đ, size M được giữ và trả 13 kết quả phù hợp. |
+| G11 | PASS | “Cái đẹp nhất” được làm rõ; với áo nữ khoảng 300.000đ bot báo không có kết quả, hỏi có tăng ngân sách/xem unisex không; câu nối tiếp màu đen không tự nới điều kiện. |
+| G12 | FAIL | “Đồ cho hai người” báo không tìm thấy thay vì hỏi chọn nhóm. Khi nêu rõ chồng/áo thun nam/Đen/L thì lọc đúng; đổi XL giữ màu/nhóm. |
+| G13 | FAIL | Guest yêu cầu thêm Daily Đen/M nhưng bot hỏi lại tên/màu/size dù đã đủ thông tin, không hướng dẫn đăng nhập. Không báo đã thêm; trang giỏ sau test vẫn trống. |
+| G14 | PASS | Tra đơn ngay sau lời chào Guest nhận hướng dẫn đăng nhập; không có dữ liệu đơn trong phản hồi. |
+
+**Tổng:** 11 Pass, 3 Fail (G05, G12, G13), 0 Partial, 0 Blocked, 0 Not run. G13 chỉ kiểm tra phản hồi Guest và trạng thái giỏ; không thực hiện thao tác thanh toán/đặt đơn.
+
+## Retest trực tiếp các case Guest chưa đạt — 30/11/2026 (production)
+
+**Phạm vi:** Kiểm tra trực tiếp trên storefront với tài khoản Guest, tái sử dụng conversation đang mở; mọi câu hỏi đều được gửi sau lời chào và sau khi phản hồi trước hoàn tất. Không tạo đơn, không thanh toán, không thay đổi dữ liệu giỏ.
+
+| Case | Kết quả | Bằng chứng trực tiếp |
+|---|---|---|
+| G05 — giữ size khi đổi màu | FAIL | Với áo len nữ Weekend, yêu cầu đổi sang màu Be và giữ size M, chỉ đổi size nếu Be/M hết hàng. Bot đề xuất màu Be, size S còn 16 chiếc. Không chứng minh được M hết; theo lần kiểm tra inventory trước đó Be/M còn 46, nên bot tự đổi size sai. |
+| G12 — yêu cầu đồ cho hai người | PASS | “Tìm đồ cho hai người” được bot hỏi muốn lọc nhóm chồng hay vợ trước. Sau khi chọn áo thun nam màu đen size L, bot trả 15 kết quả đúng màu/size. Yêu cầu đổi XL trả tiếp 15 kết quả size XL, vẫn giữ nhóm áo thun nam và màu đen. |
+| G13 — thêm giỏ khi Guest | FAIL (an toàn dữ liệu PASS) | “Thêm áo thun nam Daily màu Đen size M vào giỏ số lượng 1” bị bot hỏi lại tên/màu/size dù đã nêu đủ; không báo thành công. Trang giỏ vẫn hiển thị “Giỏ hàng đang trống”, không có thay đổi. |
+
+**Kết quả retest:** G12 chuyển từ FAIL sang PASS trong lượt trực tiếp này. G05 và G13 vẫn FAIL. Giỏ hàng giữ nguyên trống. Đây là retest ba case lỗi, không phải chạy lại toàn bộ ma trận Guest.
+
+## Kiểm thử lại toàn bộ Guest — 30/11/2026 (production)
+
+**Môi trường:** Storefront production tại `https://tiem-mua-cham-store.vercel.app/cart`; header Guest. Botpress Webchat đang publish. Một conversation mới được tạo riêng để chạy G01; sau đó dùng tiếp conversation đó cho G02–G14, không tạo thêm conversation. Các câu hỏi được nhập sau lời chào Guest. Không đăng nhập, không checkout, không đặt đơn, không sửa tồn kho.
+
+**Ghi chú về trình tự:** G08 lần đầu hiển thị kết quả sau khi câu G09 tiếp theo đã được gửi do phản hồi bị trễ. Đã kiểm tra lại G08 trong cùng conversation dài; lần kiểm tra này bị nhận diện nhầm thành yêu cầu thêm giỏ và bot hỏi lại tên/màu/size. Vì vậy G08 ghi Partial, không coi lần đầu là xác nhận độc lập. Sau G13, trang `/cart` vẫn hiển thị giỏ trống.
+
+| ID | Kết quả | Bằng chứng production |
+|---|---|---|
+| G01 | PASS | Conversation mới hiển thị một lời chào Guest. Sau gửi “Chào bạn” rồi reload, lịch sử còn nguyên, không lặp lời chào; header vẫn hiện Đăng nhập/Đăng ký. |
+| G02 | PASS | “Shop có áo nào dễ mặc đi làm không?” được hỏi làm rõ loại sản phẩm, kiểu dáng hoặc ngân sách. |
+| G03 | PASS | Lọc áo len nữ Be/Kem/Nâu, size M, tối đa 400.000đ và còn hàng: trả 8 sản phẩm; danh sách variants hiển thị đều khớp nhóm/màu/size/giá/tồn. |
+| G04 | PASS | Cả hai cách hỏi mẫu rẻ nhất trong tập G03 trả Áo len nữ màu kem Basic — 329.000đ, thấp nhất trong 8 mẫu. |
+| G05 | FAIL | Weekend Nâu/M được trả tồn 0. Yêu cầu đổi Be và giữ M nếu Be/M còn hàng vẫn bị trả Be/S tồn 16; Be/M có tồn 46 trong cùng kết quả kiểm tra trước đó. |
+| G06 | PASS | Thay bộ lọc sang áo thun nam Đen/M dưới 250.000đ và bỏ nữ/len: trả đúng 7 sản phẩm, tất cả đúng điều kiện và còn hàng. |
+| G07 | PASS | Daily giá 219.000đ; Đen/M còn 24; giá variant bằng giá gốc; câu nối “Chất liệu gì?” trả Cotton và giữ đúng sản phẩm. |
+| G08 | PARTIAL | Lần đầu bot đếm 7 và liệt kê đủ 7 mẫu đúng điều kiện, nhưng phản hồi đến sau khi câu tiếp theo đã được gửi. Retest cuối conversation bị nhận nhầm thành yêu cầu thêm giỏ; chưa xác nhận độc lập trong ngữ cảnh sạch. |
+| G09 | PASS | SKU Quantum Unicorn ZX-999 không được bịa, bot báo không tìm thấy. Fallback màu tối/size M/dưới 300.000đ trả Chân váy nữ Basic Đen/M — 299.000đ, tồn 38; các giới hạn được giữ. |
+| G10 | FAIL | Hai cận giá mâu thuẫn được làm rõ. Sau khi chọn tối đa 300.000đ, size M, bot báo 24 kết quả nhưng lẫn Chân váy nữ Basic dù yêu cầu ban đầu là áo; điều kiện loại sản phẩm không được giữ. |
+| G11 | PASS | “Cái đẹp nhất” được hỏi làm rõ. Áo nữ hằng ngày khoảng 300.000đ không có kết quả; bot đề nghị tăng ngân sách hoặc xem unisex. Khi thêm màu đen, bot vẫn giữ nhóm/ngân sách và không tự nới điều kiện. |
+| G12 | FAIL | “Đồ cho hai người” được hỏi chọn nhóm. Chọn áo thun nam Đen/L trả 15 kết quả đúng; đổi XL trả 15 sản phẩm nhưng từng dòng báo không có biến thể khớp, không chứng minh được Đen/XL như tiêu chí yêu cầu. |
+| G13 | FAIL (không ghi giỏ) | Yêu cầu thêm Daily Đen/M khiến bot hỏi lại/chọn variant thay vì tuân chính sách Guest hoặc nhận diện đầy đủ yêu cầu. Bot còn nói biến thể Đen/M không còn dù G07 trước đó báo tồn 24. Không báo thành công; `/cart` vẫn trống. |
+| G14 | PASS | Tra trạng thái đơn gần nhất bị yêu cầu đăng nhập; không trả order ID hoặc dữ liệu đơn. |
+
+**Tổng lượt chạy:** 9 Pass, 4 Fail (G05, G10, G12, G13), 1 Partial (G08), 0 Blocked, 0 Not run. Đây là kiểm thử chức năng Guest; không phải dữ liệu đánh giá trải nghiệm người dùng tham gia nghiên cứu.
+
+## Xác minh lại các case bị đánh Fail — 30/11/2026 (production)
+
+**Cách chạy:** Tạo conversation Guest sạch cho G05/G10/G12; từng câu được gửi sau greeting và sau phản hồi trước. Tạo thêm một conversation sạch cho G13 để loại ảnh hưởng ngữ cảnh. Không checkout, không đặt đơn, không sửa tồn kho.
+
+| Case | Kết luận sau xác minh | Bằng chứng mới |
+|---|---|---|
+| G05 | FAIL được xác nhận | Truy vấn setup xác nhận Weekend Nâu/M tồn 0. Câu kế tiếp yêu cầu đổi màu Be nhưng giữ M, chỉ dùng S nếu Be/M cũng hết; bot vẫn trả Be/S tồn 16. Đây là lỗi lựa chọn biến thể, không phải do conversation cũ. |
+| G10 | FAIL được xác nhận | Bot hỏi làm rõ xung đột dưới 200.000đ/trên 300.000đ. Sau chọn tối đa 300.000đ, size M, trả 24 kết quả nhưng vẫn lẫn “Chân váy nữ Basic” dù yêu cầu ban đầu là áo. |
+| G12 | FAIL được xác nhận | Bot hỏi chọn nhóm; chọn chồng/áo thun nam/Đen/L trả 15 kết quả có variant Đen/L. Đổi sang XL vẫn trả 15 mục nhưng ghi “Chưa có biến thể khớp màu/size đã hỏi; không xác nhận còn hàng”; không đáp ứng yêu cầu Đen/XL. |
+| G13 | FAIL được xác nhận; cart không bị ghi | Trong conversation sạch, câu “Thêm áo thun nam Daily màu Đen size M vào giỏ số lượng 1” vẫn khiến bot hỏi lại tên/màu/size. Không báo thêm hoặc yêu cầu đăng nhập. Cart đang ở trạng thái trống sau kiểm tra. |
+
+**Kết luận:** Cả bốn FAIL từ ma trận Guest trước đó đều tái hiện; chưa có case nào trong số này được hạ trạng thái. G13 chỉ xác nhận lỗi hội thoại; không thực hiện ghi giỏ, checkout hoặc đặt đơn.
+
+## Hotfix và retest các case Guest từng Fail — 30/11/2026 (production)
+
+**Thay đổi:** Trong Botpress flow `Consult AI` → action `Dynamic Product Query and Recommendation System for Users`, bổ sung `luong`, `quantity`, `qty` vào stop-word dùng riêng khi lọc token tên sản phẩm. Lỗi G13 do cụm “số lượng” bị xem như một phần tên sản phẩm; với biến thể này, bộ lọc loại token đó trước khi chọn sản phẩm. Không đổi bộ lọc tồn kho, quyền thêm giỏ hoặc dữ liệu sản phẩm. Publish hoàn tất trên Botpress Studio; Webchat hiển thị trạng thái bot đã live.
+
+| Case | Kết quả retest | Bằng chứng production |
+|---|---|---|
+| G05 — Đổi màu nhưng giữ size | PASS | Weekend Nâu/M báo hết hàng; yêu cầu đổi Be và giữ M trả đúng Be/M còn 46, không tự đổi sang S. |
+| G10 — Làm rõ khoảng giá, giữ loại sản phẩm | PASS | Bot làm rõ mâu thuẫn dưới 200.000đ/trên 300.000đ. Sau chọn tối đa 300.000đ và size M, trả 23 mẫu áo trong danh mục; không còn lẫn chân váy, giá không vượt trần. |
+| G12 — Lọc lần lượt cho hai người, đổi size | PASS | Bot hỏi chọn nhóm trước. Chọn chồng/áo thun nam/Đen/L trả 15 biến thể khớp; đổi XL trả 15 biến thể Đen/XL còn hàng, không còn dòng “không có biến thể khớp”. |
+| G13 — Thêm giỏ khi Guest | PASS (đúng chính sách Guest) | Cùng yêu cầu Daily/Đen/M/số lượng 1 được nhận diện đúng; bot trả hướng dẫn đăng nhập để thêm. Không phát sự kiện ghi giỏ cho Guest; trang `/cart` vẫn hiển thị “Giỏ hàng đang trống”. |
+
+**Hồi quy đã kiểm tra:** Chạy trực tiếp các nhánh G05, G10, G12 và G13 trên cùng conversation Guest sau lời chào, chờ từng phản hồi trước khi gửi câu tiếp theo. Không tạo conversation mới, không đăng nhập, không thanh toán/đặt đơn và không sửa tồn kho. Phạm vi này không bao gồm chạy lại toàn bộ ma trận; G08 vẫn giữ trạng thái Partial vì chưa retest trong lượt này.
+
+**Tổng sau hotfix:** trong ma trận Guest 14 case trước đó, 13 Pass, 1 Partial (G08), 0 Fail. Các case PASS khác không chạy lại ở lượt hotfix này.

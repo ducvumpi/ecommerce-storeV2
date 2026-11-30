@@ -9,15 +9,16 @@ import './botpress-launcher.css'
 const IDENTITY_STORAGE_PREFIX = 'store:botpress:identity:v2'
 const CHAT_ORDER_TOKEN_REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const BOTPRESS_INIT_CONFIG = {
-  botId: '43725cc2-1a63-4330-bff8-cfe6d9772a82',
+  botId: '51f1d0cc-a8b1-4b62-87dd-0e30f5f476d8',
   clientId: '33f591b6-229d-4873-91f1-7f8d7b1e542f',
   configuration: {
     version: 'v2',
     composerPlaceholder: '"Tôi có thể giúp gì cho bạn hôm nay?"',
     botName: 'Trợ lý Nai Tiệm Mùa Chậm.',
-    botAvatar: 'https://files.bpcontent.cloud/2026/11/18/09/20261118090953-TVLI9WXB.png',
+    botAvatar: 'https://files.bpcontent.cloud/2026/11/30/03/20261130033605-05UXD0WL.png',
     botDescription: 'Mua sắm tự động giúp người dùng duyệt sản phẩm, xem chi tiết, tra cứu giá và nhận tư vấn nhanh chóng trong quá trình mua hàng.',
     website: { title: 'https://tiem-mua-cham-store.vercel.app/', link: 'https://tiem-mua-cham-store.vercel.app/' },
+    fabImage: "https://files.bpcontent.cloud/2026/11/30/03/20261130033654-T2FABK9M.png",
     email: { title: 'tiemmuacham@gmail.com', link: 'tiemmuacham@gmail.com' },
     phone: { title: '+84 38 8999 699', link: '+84 38 8999 699' },
     termsOfService: { title: 'Terms of service', link: 'https://tiem-mua-cham-store.vercel.app/' },
