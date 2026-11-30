@@ -123,7 +123,7 @@ export default function ChatBot() {
       const style = document.createElement('style')
       style.dataset.hideBotpressBranding = 'true'
       style.textContent =
-        '.bpComposerFooter { margin-top: 20px !important; } .bpComposerFooter p { display: none !important; } [data-hide-guest-greeting="true"], [data-hide-auth-greeting="true"], [data-hide-duplicate-greeting="true"], [data-hide-empty-product-fallback="true"] { display: none !important; }'
+        '.bpComposerFooter { margin-top: 20px !important; } .bpComposerFooter p { display: none !important; } [data-hide-guest-greeting="true"], [data-hide-auth-greeting="true"], [data-hide-duplicate-greeting="true"], [data-hide-empty-product-fallback="true"], [data-hide-duplicate-guest-product-summary="true"] { display: none !important; }'
       root.appendChild(style)
     }
 
@@ -172,6 +172,53 @@ export default function ChatBot() {
             container.dataset.hideEmptyProductFallback = 'true'
           } else {
             delete container.dataset.hideEmptyProductFallback
+          }
+        }
+
+        // Guest product lookups can emit both the full single-product details
+        // and a second, shorter “Mẫu phù hợp trong danh mục” summary. Hide only
+        // that adjacent summary when it repeats the same product, price, and
+        // in-stock variant; leave the detailed result visible. Auth messages
+        // are deliberately untouched.
+        const isGuest = document.documentElement.dataset.chatAuthenticated === 'false'
+        const isProductSummary = text.startsWith('Mẫu phù hợp trong danh mục:')
+        if (isGuest && isProductSummary) {
+          const viewport = container.closest<HTMLElement>('.bpMessageListViewport')
+          const orderedContainers = viewport
+            ? Array.from(viewport.querySelectorAll<HTMLElement>(':scope > .bpMessageContainer'))
+            : []
+          const ownIndex = orderedContainers.indexOf(container)
+          const previousContainer = ownIndex > 0 ? orderedContainers[ownIndex - 1] : null
+          const normalize = (value: string) => value
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[đĐ]/g, 'd')
+            .toLocaleLowerCase('vi')
+            .replace(/\s+/g, ' ')
+            .trim()
+          const previousText = normalize(previousContainer?.textContent ?? '')
+          const summaryLine = (container.innerText || container.textContent || text)
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .find((line) => /\s[—–-]\s+\d[\d.]*đ\./i.test(line))
+          const summaryMatch = summaryLine && normalize(summaryLine).match(
+            /^(?:\d+[.)]\s*)?(.+?)\s+[—–-]\s+([\d.]+)d(?:\.\s*mau\s+([^,]+),\s*size\s+(xs|s|m|l|xl|xxl):\s*con\s+(\d+))?/
+          )
+          const [, productName, price, color, size, stock] = summaryMatch ?? []
+          const repeatsPreviousDetail = Boolean(
+            previousText.startsWith('co 1 san pham phu hop') &&
+            productName && price &&
+            previousText.includes(productName) &&
+            previousText.includes(`${price}d`) &&
+            (!color || !size || !stock || (
+              previousText.includes(`mau: ${color} | size: ${size}`) &&
+              previousText.includes(`con: ${stock}`)
+            ))
+          )
+          if (repeatsPreviousDetail) {
+            container.dataset.hideDuplicateGuestProductSummary = 'true'
+          } else {
+            delete container.dataset.hideDuplicateGuestProductSummary
           }
         }
 

@@ -223,3 +223,38 @@ Card Guest `user_guest` không chỉ có Single Choice: cấu hình của nó c�
 **Hồi quy đã kiểm tra:** Chạy trực tiếp các nhánh G05, G10, G12 và G13 trên cùng conversation Guest sau lời chào, chờ từng phản hồi trước khi gửi câu tiếp theo. Không tạo conversation mới, không đăng nhập, không thanh toán/đặt đơn và không sửa tồn kho. Phạm vi này không bao gồm chạy lại toàn bộ ma trận; G08 vẫn giữ trạng thái Partial vì chưa retest trong lượt này.
 
 **Tổng sau hotfix:** trong ma trận Guest 14 case trước đó, 13 Pass, 1 Partial (G08), 0 Fail. Các case PASS khác không chạy lại ở lượt hotfix này.
+
+## Retest đầy đủ luồng Guest trên web — 30/11/2026 (production)
+
+**Môi trường:** Storefront production `/cart`, header hiển thị Guest. Botpress Webchat đã publish. Dùng một conversation mới cho toàn bộ G01–G14; gửi câu đầu sau lời chào và chờ từng phản hồi trước câu tiếp theo. G01 reload trên cùng trang/conversation. Không đăng nhập, checkout, đặt đơn hoặc thay đổi tồn kho.
+
+| ID | Kết quả | Bằng chứng trong lượt chạy |
+|---|---|---|
+| G01 | PASS | Một lời chào Guest; gửi “Chào bạn”, reload cùng trang thì transcript còn, không lặp lời chào, header vẫn Guest và ô nhập còn dùng được. |
+| G02 | PASS | Câu hỏi áo đi làm mơ hồ được hỏi loại sản phẩm, kiểu dáng hoặc ngân sách; không bịa sản phẩm phù hợp. |
+| G03 | PASS | Lọc áo len nữ Be/Kem/Nâu, M, tối đa 400.000đ, còn hàng: 8 sản phẩm; mọi biến thể liệt kê đồng thời khớp màu/size/giá/tồn. |
+| G04 | PASS | Cả “Mẫu rẻ nhất trong số đó…” và “Trong số mẫu vừa rồi…” đều giữ tập G03, trả Áo len nữ màu kem Basic — 329.000đ, kèm variant còn hàng và link. |
+| G05 | PASS | Weekend Nâu/M tồn 0; đổi sang Be nhưng giữ M trả đúng Be/M còn 46, không tự hạ sang S. |
+| G06 | PASS | Thay bộ lọc sang áo thun nam Đen/M dưới 250.000đ, bỏ áo len/nữ: trả đúng 7 sản phẩm, mỗi biến thể còn hàng và khớp điều kiện. |
+| G07 | PASS | Daily giá 219.000đ; câu nối tiếp trả Đen/M còn 24 và giá variant 219.000đ; lượt hỏi chất liệu giữ đúng Daily và trả Cotton. |
+| G08 | PASS | Đếm và liệt kê 7 sản phẩm duy nhất áo thun nam Đen/M dưới 250.000đ còn hàng; danh sách đủ 7, khớp count. |
+| G09 | PASS | Quantum Unicorn ZX-999 không được bịa. Fallback trả 13 áo thun nam có variant màu tối/M còn hàng, giá dưới 300.000đ. |
+| G10 | PASS | Bot làm rõ dưới 200.000đ và trên 300.000đ là mâu thuẫn. Sau chọn tối đa 300.000đ, M, trả 23 mẫu áo; không lẫn chân váy, giá trong trần. |
+| G11 | PASS | “Cái đẹp nhất” được hỏi làm rõ. Với áo nữ hằng ngày khoảng 300.000đ, bot báo chưa có và đề xuất tăng ngân sách/xem unisex. Sau yêu cầu màu đen, bot giữ nguyên giới hạn và không tự đổi nhóm/ngân sách. |
+| G12 | PASS | “Đồ cho hai người” được hỏi chọn nhóm. Chọn chồng/áo thun nam/Đen/L trả 15 biến thể Đen/L; đổi XL trả 15 biến thể Đen/XL, không lẫn size khác. |
+| G13 | FAIL — lỗi ngữ cảnh | Sau G12, yêu cầu thêm Daily Đen/M số lượng 1 bị bot báo Daily không có Đen/M và chỉ đề nghị Đen/XL, dù đây là yêu cầu sản phẩm/size mới. Bot không hướng dẫn đăng nhập ở lượt này. Đây là lỗi giữ ngữ cảnh/nhận diện lựa chọn sau chuỗi hội thoại; lần test G13 cô lập trước đó đã Pass, nhưng chạy full sequence tái hiện lỗi. Cart vẫn trống, không có ghi dữ liệu. |
+| G14 | PASS | Guest hỏi đơn gần nhất được yêu cầu đăng nhập; không trả order ID hoặc dữ liệu đơn hàng. |
+
+**Tổng:** 13 Pass, 1 Fail (G13), 0 Partial, 0 Blocked, 0 Not run. Trạng thái của G13 được giữ Fail theo lần chạy full sequence; kết quả Pass ở lượt cô lập trước không thay thế lỗi tái hiện này. `/cart` vẫn hiển thị “Giỏ hàng đang trống” sau G13.
+
+**Bằng chứng bổ sung G13:** Ngay trong conversation này, G07 trước đó xác nhận Daily Đen/M còn 24; G13 sau đó lại báo variant này không còn và chỉ đề xuất Đen/XL. Mâu thuẫn trong cùng lượt chạy xác nhận lỗi ngữ cảnh/variant, dù cart không bị ghi.
+
+## Hotfix hiển thị trùng nội dung sản phẩm — 30/11/2026
+
+**Vấn đề:** Webchat Guest nhận hai message liên tiếp cho một sản phẩm: một message chi tiết (giá, chất liệu, URL, biến thể) và một message tóm tắt “Mẫu phù hợp trong danh mục” lặp lại cùng sản phẩm/giá/variant.
+
+**Thay đổi:** Trong `src/app/components/ui/chatAI/BotpressChat.tsx`, chỉ với `data-chat-authenticated="false"`, đánh dấu ẩn message tóm tắt khi message liền trước là “Có 1 sản phẩm phù hợp” và cùng tên/giá/biến thể (nếu summary nêu biến thể). Giữ nguyên message chi tiết. Gate yêu cầu trạng thái Guest tường minh; trạng thái Auth hoặc chưa xác định không áp dụng ẩn.
+
+**Kiểm tra:** `tsc --noEmit` thành công. Đối chiếu logic với transcript web hiện có cho Daily: nhận đúng các cặp chi tiết/tóm tắt trùng nhau; các summary không có message chi tiết liền trước không bị đánh dấu. Lint chưa chạy được do repo đang dùng ESLint 9 nhưng thiếu `eslint.config.js`/`.mjs`/`.cjs`.
+
+**Trạng thái triển khai:** Đây là thay đổi source phía storefront; chưa deploy và chưa retest live sau thay đổi. Chưa chạy phiên Auth thật trong lượt này; nhánh Auth không bị sửa và điều kiện ẩn chỉ kích hoạt khi trạng thái Guest được xác nhận.
