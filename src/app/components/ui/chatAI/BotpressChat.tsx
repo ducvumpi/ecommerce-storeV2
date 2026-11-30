@@ -15,7 +15,7 @@ const BOTPRESS_INIT_CONFIG = {
     version: 'v2',
     composerPlaceholder: '"Tôi có thể giúp gì cho bạn hôm nay?"',
     botName: 'Trợ lý Nai Tiệm Mùa Chậm.',
-    botAvatar: 'https://files.bpcontent.cloud/2026/11/30/03/20261130033605-05UXD0WL.png',
+    botAvatar: 'https://files.bpcontent.cloud/2026/11/30/03/20261130034825-3740X6ZH.png',
     botDescription: 'Mua sắm tự động giúp người dùng duyệt sản phẩm, xem chi tiết, tra cứu giá và nhận tư vấn nhanh chóng trong quá trình mua hàng.',
     website: { title: 'https://tiem-mua-cham-store.vercel.app/', link: 'https://tiem-mua-cham-store.vercel.app/' },
     email: { title: 'tiemmuacham@gmail.com', link: 'tiemmuacham@gmail.com' },
