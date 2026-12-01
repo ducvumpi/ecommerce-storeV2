@@ -668,6 +668,19 @@ export default function ChatBot() {
           return
         }
 
+        // A cart mutation is always scoped to the authenticated Supabase user.
+        // If a workflow ever includes an explicit target owner, reject attempts
+        // to operate on another account instead of silently treating it as this
+        // user's cart. Do not inspect generic `userId`: some Botpress payloads
+        // use that field for the conversation actor rather than the cart owner.
+        const requestedOwnerId = [payload.targetUserId, payload.cartUserId, payload.ownerId]
+          .map((value: unknown) => typeof value === 'string' ? value.trim() : '')
+          .find(Boolean)
+        if (requestedOwnerId && requestedOwnerId !== currentUser.id) {
+          toast.error('Vì bảo mật, chỉ có thể thao tác trên giỏ của tài khoản đang đăng nhập.')
+          return
+        }
+
         const [{ data: variant, error: variantError }, { data: product, error: productError }] = await Promise.all([
           supabase.from('product_variants')
             .select('id, product_id, size, color, price, stock')

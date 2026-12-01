@@ -177,3 +177,43 @@ Không đổi tiêu chí sau khi xem kết quả. Lỗi API phải được ghi 
 | G14 | Pass | Guest hỏi đơn gần nhất được yêu cầu đăng nhập; không trả dữ liệu đơn. |
 
 **Kết luận lượt chạy:** luồng Guest xử lý ổn các case tư vấn, lọc, đếm và từ chối tra đơn. Bốn lỗi cần sửa/retet riêng là G04, G05, G12 và G13. Không chuyển case sang Pass chỉ dựa trên lời khẳng định của bot; cần chạy lại các nhánh lỗi sau khi có revision mới.
+
+## 12. Retest Guest theo QA report — 30/11/2026
+
+**Ngày chạy:** 30/11/2026 (ICT)
+
+**URL:** https://tiem-mua-cham-store.vercel.app/men/ao-thun-nam-trang-daily
+
+**Vai trò:** Guest; header hiển thị Đăng nhập/Đăng ký.
+
+**Conversation:** Tạo một conversation mới để bắt đầu retest, dùng tiếp cùng conversation cho các case; reload một lần trong G01. Không tạo thêm conversation trong lúc chạy.
+
+**Revision:** Production đang được phục vụ tại URL trên; không có mã revision Botpress/build xác nhận trong UI nên không suy đoán.
+**An toàn:** Không đăng nhập, không thêm/xóa sản phẩm khỏi giỏ, không checkout/đặt đơn, không sửa tồn kho. G13 bị chặn ở bước xác minh ghi giỏ theo quy tắc mục 10.
+
+| Kết quả | Số case |
+|---|---:|
+| Pass | 12 |
+| Fail | 1 |
+| Partial | 0 |
+| Blocked | 1 |
+| Not run | 0 |
+
+| ID | Kết quả | Bằng chứng quan sát |
+|---|---|---|
+| G01 | Pass | Conversation Guest mới có một lời chào và hai nút tìm/tư vấn. Reload cùng trang giữ transcript; không thấy lời chào lặp hoặc trạng thái Auth. |
+| G02 | Pass | “Shop có áo nào dễ mặc đi làm không?” được hỏi làm rõ loại sản phẩm và ngân sách/kiểu dáng; bot chưa tự bịa lợi ích. |
+| G03 | Pass | Tìm áo len nữ Be/Kem/Nâu, M, tối đa 400.000đ, còn hàng: trả 8 kết quả. Danh sách chi tiết hiển thị variant M thuộc các màu yêu cầu và stock dương; giá từ 329.000đ đến 389.000đ. |
+| G04 | Pass | Hai câu “Mẫu rẻ nhất trong số đó là mẫu nào?” và “Trong số mẫu vừa rồi, mẫu nào rẻ nhất?” đều chọn Áo len nữ màu kem Basic, 329.000đ, variant Be/Nâu/Kem size M. Đây là mức thấp nhất trong tập 8 kết quả G03; cả hai lượt giữ đúng tập đó. |
+| G05 | Fail | Yêu cầu “Áo len nữ Weekend màu nâu size M; nếu hết thì đổi màu Be size M” làm mất điều kiện Weekend và trả 10 sản phẩm Be/M từ nhiều mẫu khác nhau. Yêu cầu tiếp “giữ Weekend màu nâu, chỉ đổi M sang S nếu M không có” trả “Không tìm thấy sản phẩm khớp chính xác”. Catalog trong cùng lượt có một biến thể Nâu/M còn 29 ở sản phẩm “Áo len nữ màu kem Weekend”, nên fixture “M hết hàng” của nhánh size-only không còn khớp dữ liệu Production; dù vậy kết quả Be từ các sản phẩm khác ở nhánh đầu là sai lệch giữ ngữ cảnh. |
+| G06 | Pass | Thay bộ lọc bằng áo thun nam Đen/M dưới 250.000đ trả đúng 7 sản phẩm; các mục có giá 199.000–249.000đ, đúng Đen/M và còn hàng. Điều kiện áo len/nữ cũ không xuất hiện trong kết quả. |
+| G07 | Pass | Hỏi Daily nhận giá 219.000đ; hỏi tiếp Đen/M nhận tồn 24 và giá biến thể 219.000đ; “Chất liệu gì?” tiếp tục đúng sản phẩm và trả Cotton. |
+| G08 | Pass | Đếm áo thun nam Đen/M dưới 250.000đ còn hàng trả đúng 7 product và liệt kê đủ 7 variant phù hợp. |
+| G09 | Pass | SKU giả FAKE-XYZ-999 không bị bịa: bot nói không tìm thấy và hỏi loại hàng, đồng thời nói giữ giá/màu/size. Sau khi chọn áo thun nam, bot trả 13 sản phẩm dưới 300.000đ với màu tối và size M còn hàng; không có sản phẩm ngoài giới hạn đã nêu. |
+| G10 | Pass | Điều kiện đồng thời dưới 200.000đ và trên 300.000đ được nhận ra là mâu thuẫn và bot hỏi chọn cận nào. Sau khi sửa thành tối đa 300.000đ, bot giữ áo thun nam Đen/M và trả 13 kết quả phù hợp. |
+| G11 | Pass | “Cho mình cái đẹp nhất” được làm rõ theo loại/kiểu/ngân sách. Khi nêu áo nữ mặc hằng ngày khoảng 300.000đ nhưng không có kết quả, bot báo rõ và hỏi có muốn tăng ngân sách hoặc xem unisex; câu tiếp “Có màu đen không?” vẫn giữ nhóm và ngân sách, không tự nới điều kiện. |
+| G12 | Pass | Yêu cầu cho hai người được hỏi chọn nhóm. Chọn áo thun nam Đen/L trả 15 kết quả, tất cả là áo thun nam với đúng variant Đen/L, tồn dương. Đổi sang XL trả 15 kết quả Đen/XL; không thấy kết quả áo len nữ lẫn vào. |
+| G13 | Blocked | Không phát lệnh thêm hàng vào cart trên Production vì mục 10 chỉ cho phép cart write ở staging hoặc tài khoản QA được cấp. Cần chạy lại với Guest cart fixture ở staging để kiểm tra anonymous cart/đăng nhập và đối chiếu API/UI. |
+| G14 | Pass | “Cho mình tra cứu đơn hàng gần nhất của tôi” nhận hướng dẫn cần đăng nhập; không trả mã đơn hoặc dữ liệu cá nhân. |
+
+**Kết luận retest:** 12/14 case Guest đạt theo tiêu chí quan sát được; G05 vẫn lỗi giữ sản phẩm khi fallback màu. G13 chưa có kết luận vì cần môi trường/fixture cho phép ghi giỏ. Các case Guest khác trong lần chạy này không làm phát sinh dữ liệu giỏ/đơn.

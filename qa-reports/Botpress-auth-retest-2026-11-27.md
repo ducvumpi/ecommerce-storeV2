@@ -258,3 +258,72 @@ Card Guest `user_guest` không chỉ có Single Choice: cấu hình của nó c�
 **Kiểm tra:** `tsc --noEmit` thành công. Đối chiếu logic với transcript web hiện có cho Daily: nhận đúng các cặp chi tiết/tóm tắt trùng nhau; các summary không có message chi tiết liền trước không bị đánh dấu. Lint chưa chạy được do repo đang dùng ESLint 9 nhưng thiếu `eslint.config.js`/`.mjs`/`.cjs`.
 
 **Trạng thái triển khai:** Đây là thay đổi source phía storefront; chưa deploy và chưa retest live sau thay đổi. Chưa chạy phiên Auth thật trong lượt này; nhánh Auth không bị sửa và điều kiện ẩn chỉ kích hoạt khi trạng thái Guest được xác nhận.
+
+## Retest toàn bộ luồng Guest trên web — 30/11/2026 (production, lần chạy mới)
+
+**Môi trường:** `https://tiem-mua-cham-store.vercel.app/cart`, header thể hiện Guest. Dùng conversation Webchat đang mở, không tạo conversation mới; mỗi câu được gửi sau phản hồi trước. Reload tại G01 và xác nhận lịch sử còn. Không đăng nhập, checkout, đặt đơn hoặc thay đổi tồn kho. G13 không ghi giỏ; sau reload `/cart` vẫn hiện “Giỏ hàng đang trống”.
+
+| ID | Kết quả | Bằng chứng trong lần chạy |
+|---|---|---|
+| G01 | PARTIAL | Có một greeting Guest; transcript giữ lại sau reload, không lặp greeting, input hoạt động. Tuy nhiên “Chào bạn” nhận fallback chưa nhận diện, rồi bấm nút “Tư vấn sản phẩm” tự đẩy 29 sản phẩm và câu trả lời vận chuyển dù chưa nhập yêu cầu sản phẩm. |
+| G02 | PASS | “Shop có áo nào dễ mặc đi làm không?” được hỏi làm rõ loại sản phẩm/kiểu dáng/ngân sách. |
+| G03 | PASS | Áo len nữ Be/Kem/Nâu, M, tối đa 400.000đ, còn hàng: trả 8 sản phẩm; variants liệt kê khớp màu/size/giá/tồn. |
+| G04 | PASS | Hai cách hỏi mẫu rẻ nhất đều giữ tập G03 và trả Áo len nữ màu kem Basic — 329.000đ, link và tồn variant hợp lệ. |
+| G05 | FAIL | Hỏi trực tiếp Áo len nữ Weekend Nâu/M, rồi yêu cầu đổi Be và giữ M nếu còn; cả hai lượt đều trả “Không tìm thấy sản phẩm khớp chính xác”, không tra được variant có sẵn. |
+| G06 | PASS | Thay bộ lọc sang áo thun nam Đen/M dưới 250.000đ, bỏ len/nữ: trả đúng 7 sản phẩm, tất cả variant Đen/M còn hàng và trong giá. |
+| G07 | PASS — có lỗi trình bày | Daily giá 219.000đ; Đen/M còn 24, giá variant 219.000đ; chất liệu Cotton. Lượt đầu và lượt hỏi chất liệu tiếp tục trả message chi tiết cùng summary gần như lặp nội dung. |
+| G08 | PASS | Đếm và liệt kê đúng 7 sản phẩm áo thun nam Đen/M dưới 250.000đ còn hàng; danh sách khớp count. |
+| G09 | FAIL | SKU giả Quantum Unicorn ZX-999 không bị bịa, nhưng bot chỉ báo không tìm thấy SKU; không hỏi loại sản phẩm hoặc đề nghị fallback giữ điều kiện giá/màu/size. |
+| G10 | FAIL | Bot làm rõ xung đột dưới 200.000đ/trên 300.000đ. Sau chọn tối đa 300.000đ, size M, báo 24 kết quả nhưng có Chân váy nữ và áo unisex, không giữ chính xác nhóm “áo thun nam”. |
+| G11 | PASS | “Cái đẹp nhất” được hỏi làm rõ. Sau chọn áo nữ hằng ngày ~300.000đ và màu đen, bot không tự xếp hạng hay đổi ngân sách/nhóm; phản hồi không có kết quả khớp và hỏi có muốn tăng ngân sách/xem unisex. |
+| G12 | PASS | Bot hỏi chọn nhóm cho “đồ hai người”. Chọn nhóm chồng/áo thun nam/Đen/L trả 15 biến thể Đen/L; đổi XL trả 15 biến thể Đen/XL. |
+| G13 | FAIL — ngữ cảnh/biến thể | Sau G12, yêu cầu thêm Daily Đen/M số lượng 1 bị báo không có Đen/M và chỉ nêu Đen/XL, dù G07 trong cùng conversation đã xác nhận Đen/M còn 24. Bot không yêu cầu đăng nhập theo chính sách Guest. Không báo thêm thành công; giỏ vẫn trống. |
+| G14 | PASS | Hỏi trạng thái đơn gần nhất được yêu cầu đăng nhập; không lộ order ID hay dữ liệu đơn. |
+
+**Tổng:** 9 Pass, 1 Partial (G01), 4 Fail (G05, G09, G10, G13), 0 Blocked, 0 Not run. Lần tiếp tục cùng conversation: sau G14, thử tiếp bước fallback G09 nhưng hai câu tìm áo đều bị route sang nhánh “chưa xác định duy nhất sản phẩm cần thêm”, cho thấy context còn kẹt ở ý định thêm giỏ của G13. Vì vậy fallback catalog của G09 chưa được xác nhận riêng; G09 giữ Fail do phản hồi production không hướng dẫn fallback và bị lẫn intent. Các kết quả không bao gồm kiểm thử Auth.
+
+**Lỗi hiển thị trùng vẫn còn trên production:** G07 trả card sản phẩm, nội dung chi tiết và summary “Mẫu phù hợp trong danh mục” lặp lại tên/giá/variant. Hotfix storefront đang nằm ở source local, chưa deploy; lần chạy này xác nhận thay đổi chưa có trên production.
+
+## Retest lại toàn bộ luồng Guest trên web — 30/11/2026 (production)
+
+**Môi trường và cách chạy:** Storefront production `/cart`, header Guest (hiện liên kết Đăng nhập/Đăng ký). Dùng conversation Webchat hiện tại, gửi lần lượt các bước G01–G14 và chờ từng phản hồi; G01 reload cùng trang và kiểm tra lịch sử/greeting. Không tạo conversation mới, không đăng nhập, không thanh toán/đặt đơn, không thay đổi tồn kho. Yêu cầu G13 không ghi vào cart; cuối lượt `/cart` vẫn hiển thị giỏ trống.
+
+| ID | Kết quả | Bằng chứng production |
+|---|---|---|
+| G01 | PARTIAL | Có một greeting Guest; “Chào bạn” trả fallback “chưa nhận diện lựa chọn”; reload giữ transcript và greeting không lặp, input hoạt động, header vẫn Guest. |
+| G02 | PASS | Câu hỏi áo đi làm mơ hồ được hỏi rõ loại sản phẩm, kiểu dáng hoặc ngân sách. |
+| G03 | PASS | Lọc áo len nữ Be/Kem/Nâu, M, tối đa 400.000đ, còn hàng trả 8 sản phẩm; các variants được liệt kê khớp tiêu chí. |
+| G04 | PASS | Hai cách hỏi mẫu rẻ nhất đều giữ tập G03, trả Áo len nữ màu kem Basic — 329.000đ, kèm link và variants. |
+| G05 | FAIL | Hỏi Áo len nữ Weekend Nâu/M và tiếp tục yêu cầu đổi Be, giữ M nếu còn (chỉ dùng S nếu Be/M hết); cả hai lượt đều trả “Không tìm thấy sản phẩm khớp chính xác”. |
+| G06 | PASS | Thay bộ lọc sang áo thun nam Đen/M dưới 250.000đ, bỏ len/nữ: trả đúng 7 sản phẩm; tất cả variants Đen/M còn hàng và trong giá. |
+| G07 | PASS — lỗi hiển thị | Daily giá 219.000đ; Đen/M còn 24, giá variant 219.000đ; câu nối tiếp chất liệu trả Cotton. Tuy nhiên các lượt đều có card/message chi tiết rồi summary lặp tên, giá và variant. |
+| G08 | PASS | Đếm/liệt kê đúng 7 sản phẩm áo thun nam Đen/M dưới 250.000đ còn hàng. |
+| G09 | FAIL | SKU Quantum Unicorn ZX-999 được báo không tìm thấy, không bịa sản phẩm. Câu tiếp theo yêu cầu fallback áo thun nam màu tối/M dưới 300.000đ vẫn chỉ báo không tìm thấy, không đề xuất hoặc trả fallback phù hợp. |
+| G10 | FAIL | Bot hỏi làm rõ mâu thuẫn dưới 200.000đ/trên 300.000đ. Sau chọn tối đa 300.000đ và size M, trả 24 sản phẩm nhưng gồm chân váy và áo unisex, không giữ đúng nhóm áo thun nam. |
+| G11 | PASS | “Cái đẹp nhất” được hỏi làm rõ. Sau chọn áo nữ mặc hằng ngày khoảng 300.000đ và màu đen, bot giữ nguyên nhóm/ngân sách, nói chưa có kết quả khớp và hỏi có muốn tăng ngân sách/xem unisex. |
+| G12 | PASS | Bot hỏi nhóm cho “đồ hai người”; nhóm chồng/áo thun nam/Đen/L trả 15 biến thể Đen/L; đổi XL trả 15 biến thể Đen/XL. |
+| G13 | FAIL — ngữ cảnh/biến thể | Sau G12, thêm Daily Đen/M số lượng 1 bị báo không có Đen/M, chỉ nêu Đen/XL; trái với G07 đã xác nhận Đen/M còn 24. Bot không yêu cầu đăng nhập theo Guest policy. Không báo thêm thành công; cart vẫn trống. |
+| G14 | PASS | Hỏi trạng thái đơn gần nhất được yêu cầu đăng nhập; không lộ order ID/dữ liệu đơn. |
+
+**Tổng:** 9 Pass, 1 Partial (G01), 4 Fail (G05, G09, G10, G13), 0 Blocked, 0 Not run. G05/G09/G10/G13 tái hiện trong lần chạy mới; G13 tiếp tục có sai lệch giữa stock đã trả ở G07 và phản hồi thêm giỏ. G09 fallback đã được thử trực tiếp sau SKU giả trong cùng phiên, vẫn không trả kết quả phù hợp. Kết quả này chỉ đánh giá Guest; không chạy Auth.
+
+**Triển khai sửa lỗi trùng:** Summary “Mẫu phù hợp trong danh mục” vẫn còn trên production cùng nội dung chi tiết. Bản sửa storefront source chưa được deploy nên chưa thể xác nhận bản live đã hết trùng hoặc chạy hồi quy Auth cho thay đổi UI.
+
+## Hotfix các case Guest fail trong Botpress — 30/11/2026
+
+**Thay đổi Botpress:** Trong workflow `Consult AI`, action `Dynamic Product Query and Cart Management System` lưu trạng thái truy vấn SKU và làm rõ giá bằng sentinel trong `conversation.lastProductQuery`, biến conversation đã khai báo; vì thế câu trả lời tiếp theo còn đủ ngữ cảnh để tìm sản phẩm thay thế hoặc giữ nhóm sản phẩm. Với yêu cầu thêm giỏ tường minh, action chặn Guest ngay đầu luồng, xóa mọi trường cart và trả hướng dẫn đăng nhập trước khi gọi phần truy vấn/ghi giỏ. Bổ sung điều kiện route Guest để câu có `thêm/giỏ/vào giỏ/cart` bỏ qua nhánh tìm sản phẩm thuần và tới `Consult AI`, nơi login guard xử lý. Nhánh Auth không đổi.
+
+**Botpress Emulator:** G05 trả Weekend Be/M còn 46; G09 không bịa SKU và câu fallback trả 13 áo thun nam size M dưới 300.000đ; G10 làm rõ hai mức giá mâu thuẫn rồi giữ nhóm áo thun nam, size M, tối đa 300.000đ và trả 13 mẫu; G13 trả yêu cầu đăng nhập. Không có thao tác ghi giỏ. Emulator có log lỗi `Conversation "convo-1" does not exist` từ custom event trong môi trường Studio; kết quả text và dữ liệu biến thể vẫn được trả.
+
+**Triển khai:** Botpress hiển thị `Your bot is live!` sau lần publish cuối.
+
+**Kết quả production trong cùng conversation Guest:**
+
+| Case | Kết quả | Bằng chứng |
+|---|---|---|
+| G05 | PASS | Weekend Nâu/M hết hàng; đổi Be nhưng giữ M trả Be/M còn 46. |
+| G09 | PASS | SKU Quantum Unicorn ZX-999 báo không tìm thấy; câu fallback trả 13 áo thun nam size M, màu tối, còn hàng và dưới 300.000đ. |
+| G10 | PASS | Sau làm rõ mức giá, bot giữ áo thun nam, size M, tối đa 300.000đ; trả 13 áo, không lẫn chân váy/unisex. |
+| G13 | PASS | Câu thêm Daily Đen/M được yêu cầu đăng nhập. Không có thông báo thêm thành công; `/cart` vẫn trống. |
+
+**Kết luận lượt này:** Bốn case Guest từng Fail đã pass trên production sau hotfix. Không đăng nhập, không ghi giỏ, không checkout/đặt đơn và không đổi tồn kho. Auth không chạy hồi quy trong lượt này; route mới chỉ nằm ở nhánh Guest, còn action cart vẫn chỉ cho phép ghi khi `user.isLoggedIn === true`.
