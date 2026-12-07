@@ -399,12 +399,20 @@ export default function ChatBot() {
         return false
       }
     })()
+    const initialGuestReadyKey = `${key}:initial-guest-ready:v1`
+    const initialGuestWasInitialized = (() => {
+      try {
+        return window.localStorage.getItem(initialGuestReadyKey) === 'ready'
+      } catch {
+        return false
+      }
+    })()
     // A pending auth send may still replace the stored guest state.
     if (
       previousIdentity === identity && pendingIdentities.current.size === 0 &&
       (user
         ? chatOrderTokenRefresh.current.has(conversationId)
-        : (!authenticatedSessionSeen.current && guestEventWasSent))
+        : (!authenticatedSessionSeen.current && (guestEventWasSent || initialGuestWasInitialized)))
     ) {
       setIdentityReady(true)
       return
@@ -422,7 +430,7 @@ export default function ChatBot() {
         storedIdentity === identity &&
         (user
           ? chatOrderTokenRefresh.current.has(conversationId)
-          : (!authenticatedSessionSeen.current && guestEventWasSent))
+          : (!authenticatedSessionSeen.current && (guestEventWasSent || initialGuestWasInitialized)))
       ) return
       const lastIdentity = readStoredIdentity(lastIdentityStorageKey())
       const previouslyAuthenticated =
@@ -430,6 +438,25 @@ export default function ChatBot() {
         (lastIdentity?.startsWith('auth:') ?? false) ||
         authenticatedSessionSeen.current
       const conversationWasResetForLogout = logoutResetConversations.current.has(conversationId)
+
+      // A brand-new Guest conversation has no authenticated identity to clear.
+      // Skip the asynchronous __guest__ trigger here so it cannot race with and
+      // erase the customer's first product message. Keep the trigger for legacy
+      // Guest sessions and for conversations reset after logout.
+      if (!user && !storedIdentity && !previouslyAuthenticated && !conversationWasResetForLogout) {
+        sentIdentities.current.set(key, identity)
+        authenticatedSessionSeen.current = false
+        try {
+          window.localStorage.setItem(key, identity)
+          window.localStorage.setItem(lastIdentityStorageKey(), identity)
+          window.localStorage.setItem(initialGuestReadyKey, 'ready')
+        } catch {
+          // The clean Guest conversation is ready even if browser storage is unavailable.
+        }
+        setIdentityReady(true)
+        console.info('[Botpress] Initialized a clean Guest conversation:', conversationId)
+        return
+      }
 
       // Keep shopping context during idle periods, but start a clean guest
       // conversation when an authenticated session ends so order details and
