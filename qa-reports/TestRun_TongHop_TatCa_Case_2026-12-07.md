@@ -42,7 +42,7 @@ Loại khỏi phạm vi nghiệm thu thủ công lần này 10 case mở rộng:
 
 ## Quan sát production
 
-Trước bản sửa Guest-init, webchat production từng nhận tin đầu sau lời chào nhưng không phản hồi. Sau khi bỏ event Guest-reset dư thừa cho conversation Guest hoàn toàn mới, retest production ngày 07/12 xác nhận truy vấn đầu tiên trả 7 mẫu Đen/M; truy vấn tiếp theo sau lời chào trong cùng hội thoại cũng trả đúng 7 mẫu. Các case chức năng còn lại được xác nhận trên Emulator.
+Trước bản sửa Guest-init, webchat production từng nhận tin đầu sau lời chào nhưng không phản hồi. Sau bản sửa, retest production theo chuỗi reset conversation → custom event Guest `__guest__` → gửi ngay truy vấn đầu tiên đã trả 7 mẫu Đen/M dưới 250.000đ, không cần gửi lại. Các case chức năng còn lại được xác nhận trên Emulator.
 
 ## Báo cáo chi tiết
 
