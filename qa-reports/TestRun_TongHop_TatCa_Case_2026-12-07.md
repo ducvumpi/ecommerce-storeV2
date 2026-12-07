@@ -42,7 +42,7 @@ Loại khỏi phạm vi nghiệm thu thủ công lần này 10 case mở rộng:
 
 ## Quan sát production
 
-Trong smoke test webchat Guest ngày 07/12, tin nhắn hiển thị trạng thái Delivered nhưng không nhận được phản hồi của bot. Các kết quả chức năng ngày này được xác nhận trên Emulator; tình trạng runtime/integration production cần kiểm tra riêng.
+Trước bản sửa Guest-init, webchat production từng nhận tin đầu sau lời chào nhưng không phản hồi. Sau khi bỏ event Guest-reset dư thừa cho conversation Guest hoàn toàn mới, retest production ngày 07/12 xác nhận truy vấn đầu tiên trả 7 mẫu Đen/M; truy vấn tiếp theo sau lời chào trong cùng hội thoại cũng trả đúng 7 mẫu. Các case chức năng còn lại được xác nhận trên Emulator.
 
 ## Báo cáo chi tiết
 

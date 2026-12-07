@@ -3,7 +3,7 @@
 ## Môi trường và phạm vi
 
 - Retest chức năng trên Botpress Emulator, vai trò Guest, bản flow hiện tại.
-- Webchat production được kiểm tra smoke: mở hội thoại Guest, gửi một truy vấn; tin nhắn hiển thị Delivered nhưng không nhận phản hồi của bot trong lượt kiểm tra này. Vì vậy không dùng webchat để kết luận các truy vấn chức năng hôm nay.
+- Webchat production được retest sau bản sửa Guest-init trên `main` ngày 07/12. Trong conversation Guest mới, truy vấn đầu tiên trả 7 mẫu; sau khi gửi “xin chào” và nhận phản hồi trong cùng conversation, truy vấn kế tiếp cũng trả đúng 7 mẫu. Mỗi dòng là áo thun nam Đen/M, giá 199.000–249.000đ và tồn dương.
 - Không thêm giỏ, đặt hàng, thay đổi dữ liệu hoặc gửi thông tin nhạy cảm.
 - Các case không chạy lại giữ trạng thái gần nhất có bằng chứng trong báo cáo trước; bảng này là trạng thái mới nhất gộp, không khẳng định đã chạy toàn bộ suite hôm nay.
 
@@ -52,12 +52,13 @@
 
 ## Ghi chú
 
-Webchat production đã nhận tin nhưng không phản hồi trong smoke test này; cần kiểm tra riêng tình trạng tích hợp/runtime. Case N02, G05b và G10 là lỗi chức năng tái hiện được trên Emulator. G05a còn một bước xác nhận thừa. Báo cáo này chỉ ghi nhận kết quả, không sửa flow.
+Lỗi mất phản hồi ở tin đầu Guest đã được xử lý trong storefront: conversation Guest mới không gửi Guest-reset event dư thừa trước lượt chat đầu tiên. Sau triển khai, đã xác nhận phản hồi cho cả truy vấn đầu tiên và truy vấn gửi sau lời chào trên production. N02, G05b và G10 vẫn tái hiện trên Emulator; G05a còn một bước xác nhận thừa. Các lỗi này chưa được sửa trong lượt kiểm tra.
 
 Báo cáo tổng hợp toàn bộ 46 case: [TestRun_TongHop_TatCa_Case_2026-12-07.md](./TestRun_TongHop_TatCa_Case_2026-12-07.md).
 
-## Điều tra lỗi mất tin đầu sau lời chào Guest
+## Điều tra và retest lỗi mất tin đầu sau lời chào Guest
 
-- **Tái hiện trên webchat production:** sau lời chào Guest, tin đầu `tim ao thun nam mau den size M duoi 250k` hiển thị Delivered nhưng không có trả lời; gửi lại đúng câu đó trong cùng hội thoại thì bot trả đúng 7 mẫu Đen/M dưới 250.000đ.
-- **Nguyên nhân có khả năng cao:** trong [BotpressChat.tsx](../src/app/components/ui/chatAI/BotpressChat.tsx), đồng bộ danh tính Guest gửi event `type: 'guest', text: '__guest__'` bất đồng bộ sau khi Webchat sẵn sàng. Composer vẫn dùng được trong lúc đồng bộ này. Ở workflow Identify User, handler của event `guest`/`__guest__` đặt `workflow.userMessage = ''`; nhánh xử lý tin nhắn thường gán nội dung vào biến này và chỉ tiếp tục khi nó khác rỗng. Nếu event Guest đến sau tin đầu, nó có thể xóa tin vừa nhận làm lượt đó bị bỏ qua; lần gửi lại xảy ra sau khi khởi tạo hoàn tất nên chạy bình thường.
-- **Mức xác nhận:** phù hợp với hiện tượng tái hiện và các điều kiện/nhánh trong source. Không có runtime trace production trong lượt kiểm thử để xác nhận trực tiếp thứ tự hai event. Đây là chẩn đoán, chưa sửa.
+- **Trước sửa:** sau lời chào Guest, tin đầu `tim ao thun nam mau den size M duoi 250k` hiển thị Delivered nhưng không có trả lời.
+- **Nguyên nhân có căn cứ từ source:** storefront gửi event Guest `__guest__` bất đồng bộ. Trong workflow Identify User, event này đặt `workflow.userMessage = ''`; nếu chạy cạnh tin đầu, nó có thể xóa lượt tìm kiếm trước khi nhánh Consult AI xử lý.
+- **Sửa và triển khai:** hội thoại Guest mới chưa có danh tính Auth không còn gửi Guest-reset event dư thừa; Guest sau logout và các phiên Guest cũ vẫn giữ nhánh reset.
+- **Retest production sau triển khai:** hội thoại Guest mới nhận câu hỏi đầu tiên và trả 7 mẫu Đen/M dưới 250.000đ. Sau lời chào trong cùng hội thoại, gửi lại cùng truy vấn cũng trả đúng 7 mẫu. Gate `chatIdentityReady` đã bật và composer hoạt động.
