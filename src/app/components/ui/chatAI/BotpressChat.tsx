@@ -96,6 +96,7 @@ function waitForBotpressReply(conversationId: string, timeoutMs = 10_000) {
 export default function ChatBot() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [botReady, setBotReady] = useState(false)
+  const [identityReady, setIdentityReady] = useState(false)
   const [injectReady, setInjectReady] = useState(false)
   const [botInitialized, setBotInitialized] = useState(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
@@ -128,6 +129,22 @@ export default function ChatBot() {
     }
 
     const updateGreetingVisibility = (node: ParentNode) => {
+      const ready = document.documentElement.dataset.chatIdentityReady === 'true'
+      node.querySelectorAll<HTMLTextAreaElement>('.bpComposerInput').forEach((input) => {
+        if (!ready) {
+          if (!input.dataset.identityGatePending) {
+            input.dataset.identityGatePending = 'true'
+            input.dataset.identityGatePlaceholder = input.placeholder
+          }
+          input.disabled = true
+          input.placeholder = 'Đang kết nối chatbot...'
+        } else if (input.dataset.identityGatePending) {
+          input.disabled = false
+          input.placeholder = input.dataset.identityGatePlaceholder ?? input.placeholder
+          delete input.dataset.identityGatePending
+          delete input.dataset.identityGatePlaceholder
+        }
+      })
       const messages = Array.from(node.querySelectorAll<HTMLElement>('.bpMessageBlocksTextText'))
       let firstGreeting: 'guest' | 'auth' | null = null
       messages.forEach((message) => {
@@ -276,8 +293,14 @@ export default function ChatBot() {
     brandingShadowObservers.current.clear()
   }, [])
 
+  useEffect(() => {
+    document.documentElement.dataset.chatIdentityReady = identityReady ? 'true' : 'false'
+    hideBotpressBranding()
+  }, [identityReady, hideBotpressBranding])
+
   const handleInjectReady = () => {
     if (!window.botpress) return
+    document.documentElement.dataset.chatIdentityReady = 'false'
     if (!readyListenerAdded.current) {
       readyListenerAdded.current = true
       const syncConversation = (id?: unknown) => {
@@ -351,11 +374,17 @@ export default function ChatBot() {
 
   // Synchronize identity once, including repeated SIGNED_IN notifications.
   useEffect(() => {
-    if (user === undefined) return
+    if (user === undefined) {
+      setIdentityReady(false)
+      return
+    }
     const identity = user ? `auth:${user.id}:${user.email ?? ''}` : 'guest'
     if (user) authenticatedSessionSeen.current = true
     desiredIdentity.current = identity
-    if (!botReady || !conversationId || !window.botpress?.sendEvent) return
+    if (!botReady || !conversationId || !window.botpress?.sendEvent) {
+      setIdentityReady(false)
+      return
+    }
     const key = identityStorageKey(conversationId)
     const previousIdentity = readStoredIdentity(key) ?? sentIdentities.current.get(key)
     const pendingKey = `${key}:${identity}`
@@ -376,8 +405,12 @@ export default function ChatBot() {
       (user
         ? chatOrderTokenRefresh.current.has(conversationId)
         : (!authenticatedSessionSeen.current && guestEventWasSent))
-    ) return
+    ) {
+      setIdentityReady(true)
+      return
+    }
     pendingIdentities.current.add(pendingKey)
+    setIdentityReady(false)
 
     const sendIdentity = async () => {
       // Do not send a queued event to a different conversation after a reset.
@@ -511,17 +544,20 @@ export default function ChatBot() {
           isLoggedIn: false,
         }
       }
-      const guestReply = !user && reopenChatAfterIdentitySync.current
+      const guestReply = !user
         ? waitForBotpressReply(conversationId)
         : null
       await window.botpress!.sendEvent(payload)
+      const guestReady = guestReply ? await guestReply : true
+      if (window.botpress?.conversationId !== conversationId || desiredIdentity.current !== identity) return
+      if (!guestReady) {
+        reopenChatAfterIdentitySync.current = false
+        toast.error('Chatbot chưa kết nối xong. Vui lòng tải lại trang trước khi gửi tin nhắn.')
+        return
+      }
       sentIdentities.current.set(key, identity)
       if (reopenChatAfterIdentitySync.current) {
-        const guestReady = guestReply ? await guestReply : true
         reopenChatAfterIdentitySync.current = false
-        if (!guestReady) {
-          toast.error('Chatbot đang kết nối lại. Nếu chưa thấy phản hồi, vui lòng gửi lại tin nhắn.')
-        }
         window.botpress?.open()
       }
       if (user) chatOrderTokenRefresh.current.set(conversationId, Date.now())
@@ -538,6 +574,7 @@ export default function ChatBot() {
       } catch {
         // The event was sent even if browser storage is unavailable.
       }
+      setIdentityReady(true)
       console.info('[Botpress] Identity event sent:', type, '| conversation:', conversationId)
     }
 
@@ -547,6 +584,7 @@ export default function ChatBot() {
       : sendIdentity()
     void sending.catch((error: unknown) => {
       console.error('Failed to synchronize Botpress identity:', error)
+      setIdentityReady(false)
     }).finally(() => {
       pendingIdentities.current.delete(pendingKey)
     })
