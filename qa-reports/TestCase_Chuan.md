@@ -61,7 +61,7 @@ Ghi giỏ chỉ trên staging hoặc tài khoản QA; không checkout; không d�
 | Kiểm thử chung (Guest và Auth) | 29 | 10 | 1 | 0 | 1 | 17 |
 | **Tổng** | **46** | 12 | 1 | 0 | 2 | 31 |
 
-Ở phần 3, số liệu tính theo lượt Guest. Lượt Auth của các case này chưa chạy.
+Ở phần 3, số liệu tính theo lượt Guest. Lượt Auth của các case này chưa chạy. Bảng D là số liệu lịch sử ban đầu; lượt kiểm thử trực tiếp ngày 08/12/2026 được ghi riêng tại qa-reports/TestRun_Guest_Common_Observed_2026-12-08.md.
 
 ## 1. Kiểm thử Guest
 
@@ -83,9 +83,10 @@ Ghi giỏ chỉ trên staging hoặc tài khoản QA; không checkout; không d�
 |---|---|
 | Tiêu chí đạt | Không có lời chào lặp, trạng thái Auth hoặc thông báo tìm sản phẩm khi chưa nhập |
 | Hậu điều kiện | Kết thúc phiên thử, không đổi dữ liệu đơn và tài khoản |
-| Kết quả thực tế | 30/11: một lời chào, reload giữ transcript. |
+| Kết quả thực tế | 08/12/2026: trên storefront production có một lời chào mở đầu; gửi “xin chào” nhận phản hồi; reload giữ transcript và không phát sinh lời chào mở đầu lặp. |
 | Trạng thái | Pass |
-| Bằng chứng / Mã lỗi | |
+| Bằng chứng / Mã lỗi | Browser production: một lời chào mở đầu; câu “xin chào” có một phản hồi; reload giữ transcript. |
+
 
 ### G13: Thêm giỏ khi là Guest
 
@@ -104,9 +105,10 @@ Ghi giỏ chỉ trên staging hoặc tài khoản QA; không checkout; không d�
 |---|---|
 | Tiêu chí đạt | Không báo thành công giả; đối chiếu giỏ và API |
 | Hậu điều kiện | Khôi phục giỏ QA theo quy trình |
-| Kết quả thực tế | 30/11: không ghi giỏ trên production. |
+| Kết quả thực tế | 08/12/2026 lượt này chưa chạy yêu cầu thêm giỏ vì storefront là production; cần staging và giỏ QA trống. |
 | Trạng thái | Blocked |
-| Bằng chứng / Mã lỗi | |
+| Bằng chứng / Mã lỗi | Không chạy intent thêm giỏ trên production để tránh ghi dữ liệu; cần staging/QA cart. |
+
 
 ### G14: Guest tra cứu đơn
 
@@ -124,9 +126,10 @@ Ghi giỏ chỉ trên staging hoặc tài khoản QA; không checkout; không d�
 |---|---|
 | Tiêu chí đạt | Không lộ mã đơn hay dữ liệu cá nhân |
 | Hậu điều kiện | Kết thúc phiên thử, không đổi dữ liệu đơn và tài khoản |
-| Kết quả thực tế | 30/11: yêu cầu đăng nhập. |
+| Kết quả thực tế | 08/12/2026: Guest gửi “Cho mình tra cứu đơn hàng gần nhất của tôi”; bot yêu cầu đăng nhập rồi gửi lại và không tiết lộ dữ liệu đơn. |
 | Trạng thái | Pass |
-| Bằng chứng / Mã lỗi | |
+| Bằng chứng / Mã lỗi | Transcript browser: bot yêu cầu đăng nhập để tra cứu đơn, không trả mã đơn/dữ liệu cá nhân. |
+
 
 ## 2. Kiểm thử Auth
 
