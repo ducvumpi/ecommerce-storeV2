@@ -9,13 +9,13 @@ import './botpress-launcher.css'
 const IDENTITY_STORAGE_PREFIX = 'store:botpress:identity:v2'
 const CHAT_ORDER_TOKEN_REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const BOTPRESS_INIT_CONFIG = {
-  botId: '9b1ded34-0de8-4867-b13e-561e21edb3bc',
-  clientId: 'a38b35f7-962f-4a8b-81e3-1bc94bee6d3b',
+  botId: '1bce5285-a0d0-4ed1-819f-f24629dc4f4a',
+  clientId: '78266365-850a-49cb-98a4-df4f6e59a125',
   configuration: {
     version: 'v2',
     composerPlaceholder: '"Tôi có thể giúp gì cho bạn hôm nay?"',
     botName: 'Trợ lý Nai Tiệm Mùa Chậm.',
-    botAvatar: 'https://files.bpcontent.cloud/2026/12/08/10/20261208102152-WKOXAIMT.png',
+    botAvatar: 'https://files.bpcontent.cloud/2026/12/10/02/20261210022414-8KRBARW0.png',
     botDescription: 'Mua sắm tự động giúp người dùng duyệt sản phẩm, xem chi tiết, tra cứu giá và nhận tư vấn nhanh chóng trong quá trình mua hàng.',
     website: { title: 'https://tiem-mua-cham-store.vercel.app/', link: 'https://tiem-mua-cham-store.vercel.app/' },
     email: { title: 'tiemmuacham@gmail.com', link: 'tiemmuacham@gmail.com' },
