@@ -8,6 +8,8 @@ import './botpress-launcher.css'
 
 const IDENTITY_STORAGE_PREFIX = 'store:botpress:identity:v2'
 const CHAT_ORDER_TOKEN_REFRESH_INTERVAL_MS = 5 * 60 * 1000
+const OFFLINE_TOAST_ID = 'botpress-offline-status'
+const RETRY_TOAST_ID = 'botpress-send-retry'
 const BOTPRESS_INIT_CONFIG = {
   botId: '1bce5285-a0d0-4ed1-819f-f24629dc4f4a',
   clientId: '78266365-850a-49cb-98a4-df4f6e59a125',
@@ -67,6 +69,11 @@ function readStoredIdentity(key: string) {
   }
 }
 
+function isNetworkSendError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return !navigator.onLine || /ERR_INTERNET_DISCONNECTED|network error|failed to fetch|client is disconnected|connection lost|socket hang up/i.test(message)
+}
+
 function waitForBotpressReply(conversationId: string, timeoutMs = 10_000) {
   return new Promise<boolean>((resolve) => {
     const webchat = window.botpress
@@ -115,6 +122,8 @@ export default function ChatBot() {
   const brandingObserver = useRef<MutationObserver | null>(null)
   const brandingShadowObservers = useRef(new Map<ShadowRoot, MutationObserver>())
   const chatOrderTokenRefresh = useRef(new Map<string, number>())
+  const failedMessageRetry = useRef<{ text: string; send: (text: string) => Promise<void> } | null>(null)
+  const patchedMessageClient = useRef<NonNullable<typeof window.botpress> | null>(null)
 
   const hideBotpressBranding = useCallback(() => {
     // Botpress renders the webchat in a Shadow DOM, so app-level CSS cannot
@@ -298,8 +307,71 @@ export default function ChatBot() {
     hideBotpressBranding()
   }, [identityReady, hideBotpressBranding])
 
+  useEffect(() => {
+    const showOfflineStatus = () => {
+      toast.custom(() => (
+        <div role="status" className="rounded-lg border border-amber-300 bg-white px-4 py-3 text-sm text-stone-800 shadow-lg">
+          Mất kết nối Internet. Chat sẽ tiếp tục khi mạng được khôi phục.
+        </div>
+      ), { id: OFFLINE_TOAST_ID, duration: Infinity })
+    }
+    const clearOfflineStatus = () => toast.dismiss(OFFLINE_TOAST_ID)
+    const suppressNetworkRejection = (event: PromiseRejectionEvent) => {
+      if (isNetworkSendError(event.reason)) event.preventDefault()
+    }
+
+    window.addEventListener('offline', showOfflineStatus)
+    window.addEventListener('online', clearOfflineStatus)
+    window.addEventListener('unhandledrejection', suppressNetworkRejection)
+    if (!navigator.onLine) showOfflineStatus()
+    return () => {
+      window.removeEventListener('offline', showOfflineStatus)
+      window.removeEventListener('online', clearOfflineStatus)
+      window.removeEventListener('unhandledrejection', suppressNetworkRejection)
+      toast.dismiss(OFFLINE_TOAST_ID)
+      toast.dismiss(RETRY_TOAST_ID)
+    }
+  }, [])
+
   const handleInjectReady = () => {
     if (!window.botpress) return
+    const webchat = window.botpress
+    if (patchedMessageClient.current !== webchat) {
+      const sendMessage = webchat.sendMessage.bind(webchat)
+      webchat.sendMessage = async (text: string) => {
+        try {
+          await sendMessage(text)
+        } catch (error) {
+          if (!isNetworkSendError(error)) throw error
+
+          failedMessageRetry.current = { text, send: sendMessage }
+          toast.custom((toastState) => (
+            <div role="alert" className="flex max-w-sm items-center gap-3 rounded-lg border border-amber-300 bg-white px-4 py-3 text-sm text-stone-800 shadow-lg">
+              <span className="flex-1">Tin nhắn chưa gửi được. Kiểm tra mạng rồi thử lại.</span>
+              <button
+                type="button"
+                className="rounded bg-stone-900 px-3 py-1.5 font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={async () => {
+                  const pending = failedMessageRetry.current
+                  if (!pending || !navigator.onLine) return
+                  try {
+                    await pending.send(pending.text)
+                    if (failedMessageRetry.current === pending) failedMessageRetry.current = null
+                    toast.dismiss(toastState.id)
+                  } catch {
+                    // Keep the retry action visible; the user can retry after reconnecting.
+                  }
+                }}
+              >
+                Gửi lại
+              </button>
+            </div>
+          ), { id: RETRY_TOAST_ID, duration: Infinity })
+          throw error
+        }
+      }
+      patchedMessageClient.current = webchat
+    }
     document.documentElement.dataset.chatIdentityReady = 'false'
     if (!readyListenerAdded.current) {
       readyListenerAdded.current = true
