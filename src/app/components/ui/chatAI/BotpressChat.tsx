@@ -112,6 +112,10 @@ export default function ChatBot() {
   const handledCartRequests = useRef(new Set<string>())
   const pendingIdentities = useRef(new Set<string>())
   const productLinkCache = useRef(new Map<string, string | null>())
+  const queuedComposerMessages = useRef<string[]>([])
+  const pendingAssistantReply = useRef(false)
+  const queuedMessageFlushTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const composerQueueListeners = useRef(new Map<ShadowRoot, (event: Event) => void>())
   const desiredIdentity = useRef<string | null>(null)
   const authenticatedSessionSeen = useRef(false)
   const logoutResetSourceConversation = useRef<string | null>(null)
@@ -265,6 +269,39 @@ export default function ChatBot() {
       const observer = new MutationObserver(() => updateGreetingVisibility(root))
       observer.observe(root, { childList: true, subtree: true })
       brandingShadowObservers.current.set(root, observer)
+
+      if (!composerQueueListeners.current.has(root)) {
+        const queueComposerMessage = (event: Event) => {
+          const keyboardEvent = event as KeyboardEvent
+          const input = keyboardEvent.target
+          if (
+            !(input instanceof HTMLTextAreaElement) ||
+            !input.matches('.bpComposerInput') ||
+            keyboardEvent.key !== 'Enter' ||
+            keyboardEvent.shiftKey ||
+            !pendingAssistantReply.current
+          ) return
+
+          const message = input.value.trim()
+          if (!message) return
+
+          // Botpress disables the composer while an answer is running. Keep a
+          // follow-up that was typed during that window and send it after the
+          // current assistant turn has gone quiet instead of dropping it.
+          keyboardEvent.preventDefault()
+          keyboardEvent.stopImmediatePropagation()
+          queuedComposerMessages.current.push(message)
+          const setValue = Object.getOwnPropertyDescriptor(
+            HTMLTextAreaElement.prototype,
+            'value'
+          )?.set
+          setValue?.call(input, '')
+          input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
+          toast.success('Tin nh\u1EAFn \u0111\u00E3 \u0111\u01B0\u1EE3c x\u1EBFp h\u00E0ng, s\u1EBD g\u1EEDi sau khi bot ph\u1EA3n h\u1ED3i.')
+        }
+        root.addEventListener('keydown', queueComposerMessage, true)
+        composerQueueListeners.current.set(root, queueComposerMessage)
+      }
     }
 
     const visit = (node: ParentNode) => {
@@ -298,7 +335,51 @@ export default function ChatBot() {
     brandingObserver.current = null
     brandingShadowObservers.current.forEach((observer) => observer.disconnect())
     brandingShadowObservers.current.clear()
+    composerQueueListeners.current.forEach((listener, root) => {
+      root.removeEventListener('keydown', listener, true)
+    })
+    composerQueueListeners.current.clear()
+    if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
   }, [])
+
+  useEffect(() => {
+    const webchat = window.botpress
+    if (!botReady || !conversationId || !webchat) return
+
+    queuedComposerMessages.current = []
+    pendingAssistantReply.current = false
+
+    const unsubscribeSent = webchat.on('messageSent', (message: unknown) => {
+      if (typeof message === 'string' && message.trim()) pendingAssistantReply.current = true
+    })
+    const unsubscribeMessage = webchat.on('message', (message: any) => {
+      if (message?.conversationId !== conversationId) return
+      if (message?.authorId && message.authorId === webchat.userId) return
+
+      if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
+      queuedMessageFlushTimer.current = setTimeout(() => {
+        pendingAssistantReply.current = false
+        const nextMessage = queuedComposerMessages.current.shift()
+        if (!nextMessage || window.botpress?.conversationId !== conversationId) return
+
+        pendingAssistantReply.current = true
+        void webchat.sendMessage(nextMessage).catch((error: unknown) => {
+          pendingAssistantReply.current = false
+          queuedComposerMessages.current.unshift(nextMessage)
+          console.error('[Botpress] Could not send queued composer message:', error)
+          toast.error('Tin nh\u1EAFn ch\u01B0a g\u1EEDi \u0111\u01B0\u1EE3c. H\u00E3y th\u1EED l\u1EA1i sau.')
+        })
+      }, 1500)
+    })
+
+    return () => {
+      if (typeof unsubscribeSent === 'function') unsubscribeSent()
+      if (typeof unsubscribeMessage === 'function') unsubscribeMessage()
+      if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
+      queuedComposerMessages.current = []
+      pendingAssistantReply.current = false
+    }
+  }, [botReady, conversationId])
 
   useEffect(() => {
     document.documentElement.dataset.chatIdentityReady = identityReady ? 'true' : 'false'
