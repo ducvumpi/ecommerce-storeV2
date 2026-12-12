@@ -279,7 +279,7 @@ export default function ChatBot() {
             !input.matches('.bpComposerInput') ||
             keyboardEvent.key !== 'Enter' ||
             keyboardEvent.shiftKey ||
-            !pendingAssistantReply.current
+            !window.botpress?.sendMessage
           ) return
 
           const message = input.value.trim()
@@ -290,14 +290,26 @@ export default function ChatBot() {
           // current assistant turn has gone quiet instead of dropping it.
           keyboardEvent.preventDefault()
           keyboardEvent.stopImmediatePropagation()
-          queuedComposerMessages.current.push(message)
           const setValue = Object.getOwnPropertyDescriptor(
             HTMLTextAreaElement.prototype,
             'value'
           )?.set
           setValue?.call(input, '')
           input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
-          toast.success('Tin nh\u1EAFn \u0111\u00E3 \u0111\u01B0\u1EE3c x\u1EBFp h\u00E0ng, s\u1EBD g\u1EEDi sau khi bot ph\u1EA3n h\u1ED3i.')
+
+          if (pendingAssistantReply.current) {
+            queuedComposerMessages.current.push(message)
+            toast.success('Tin nh\u1EAFn \u0111\u00E3 \u0111\u01B0\u1EE3c x\u1EBFp h\u00E0ng, s\u1EBD g\u1EEDi sau khi bot ph\u1EA3n h\u1ED3i.')
+            return
+          }
+
+          pendingAssistantReply.current = true
+          void window.botpress.sendMessage(message).catch((error: unknown) => {
+            pendingAssistantReply.current = false
+            queuedComposerMessages.current.unshift(message)
+            console.error('[Botpress] Could not send composer message:', error)
+            toast.error('Tin nh\u1EAFn ch\u01B0a g\u1EEDi \u0111\u01B0\u1EE3c. H\u00E3y th\u1EED l\u1EA1i sau.')
+          })
         }
         root.addEventListener('keydown', queueComposerMessage, true)
         composerQueueListeners.current.set(root, queueComposerMessage)

@@ -65,7 +65,15 @@
 | Hạng mục | Kết quả | Bằng chứng / giới hạn |
 |---|---|---|
 | G07 | Pass trên Botpress Emulator | `search_products` trả `material: Cotton`; với cùng product context, câu “Chất liệu gì?” được trả lời “Áo thun nam Daily được làm từ chất liệu Cotton.” |
-| P03 | Đã có bản sửa trong storefront source; chờ kiểm tra end-to-end | Composer xếp hàng tin nhắn khi người dùng nhấn Enter trong lúc bot đang trả lời, rồi gửi sau khi lượt trả lời yên 1,5 giây. Chưa deploy bản storefront nên chưa xác nhận trên production. |
+| P03 | Bản sửa lượt đầu chưa đạt; đã có lượt sửa thứ hai | Retest sau deploy đầu vẫn để tin thứ hai ở composer. Lượt sửa thứ hai chuyển toàn bộ Enter send sang SDK và xếp hàng tin tiếp theo đến khi lượt bot yên 1,5 giây; cần retest production lại sau deploy này. |
 | Build | Compile và kiểm tra type thành công; build tổng chưa hoàn tất | Next.js dừng khi thu thập dữ liệu trang `/men/[slug]` vì môi trường build thiếu Supabase URL/API key. |
 
 Các con số 18/2/4/6/2 ở trên vẫn là kết quả của bản production đã publish trước những chỉnh sửa này. Chỉ cập nhật verdict production sau khi bản sửa được publish và retest lại.
+
+## Production sau lần phát hành đầu
+
+| Hạng mục | Kết quả | Bằng chứng |
+|---|---|---|
+| Vercel | Deploy success | GitHub commit status cho `80c6d9e` báo Vercel success. |
+| Botpress G07 | Pass | Sau publish, production trả “Áo thun nam Daily được làm từ chất liệu Cotton bạn nhé.” cho follow-up “Chất liệu gì?”. |
+| P03 | Fail ở lần phát hành đầu | Tin đầu xử lý xong; tin thứ hai vẫn còn trong composer và chưa vào transcript sau 10 giây. Đã sửa thêm P03, cần chạy lại sau deploy tiếp theo. |
