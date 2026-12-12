@@ -366,7 +366,14 @@ export default function ChatBot() {
     })
     const unsubscribeMessage = webchat.on('message', (message: any) => {
       if (message?.conversationId !== conversationId) return
-      if (message?.authorId && message.authorId === webchat.userId) return
+      if (message?.authorId && message.authorId === webchat.userId) {
+        // The public Webchat SDK does not emit `messageSent` in every v3
+        // runtime. The confirmed outgoing message is the reliable signal that
+        // the bot turn is now in flight.
+        pendingAssistantReply.current = true
+        if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
+        return
+      }
 
       if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
       queuedMessageFlushTimer.current = setTimeout(() => {
