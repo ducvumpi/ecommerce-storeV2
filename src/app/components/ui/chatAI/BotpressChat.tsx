@@ -113,9 +113,11 @@ export default function ChatBot() {
   const pendingIdentities = useRef(new Set<string>())
   const productLinkCache = useRef(new Map<string, string | null>())
   const queuedComposerMessages = useRef<string[]>([])
+  const pendingComposerDraft = useRef<string | null>(null)
+  const queuedDraftNoticeShown = useRef(false)
   const pendingAssistantReply = useRef(false)
   const queuedMessageFlushTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const composerQueueListeners = useRef(new Map<ShadowRoot, (event: Event) => void>())
+  const composerQueueListeners = useRef(new Map<ShadowRoot, () => void>())
   const desiredIdentity = useRef<string | null>(null)
   const authenticatedSessionSeen = useRef(false)
   const logoutResetSourceConversation = useRef<string | null>(null)
@@ -271,6 +273,20 @@ export default function ChatBot() {
       brandingShadowObservers.current.set(root, observer)
 
       if (!composerQueueListeners.current.has(root)) {
+        const queueCurrentComposerMessage = (event: Event, input: HTMLTextAreaElement) => {
+          if (!pendingAssistantReply.current || !window.botpress?.sendMessage) return
+          const message = input.value.trim()
+          if (!message) return
+
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          queuedComposerMessages.current.push(message)
+          pendingComposerDraft.current = null
+          const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+          setValue?.call(input, '')
+          input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
+          toast.success('Tin nh\u1EAFn \u0111\u00E3 \u0111\u01B0\u1EE3c x\u1EBFp h\u00E0ng, s\u1EBD g\u1EEDi sau khi bot ph\u1EA3n h\u1ED3i.')
+        }
         const queueComposerMessage = (event: Event) => {
           const keyboardEvent = event as KeyboardEvent
           const input = keyboardEvent.target
@@ -281,38 +297,33 @@ export default function ChatBot() {
             keyboardEvent.shiftKey ||
             !window.botpress?.sendMessage
           ) return
-
-          const message = input.value.trim()
-          if (!message) return
-
-          // Botpress disables the composer while an answer is running. Keep a
-          // follow-up that was typed during that window and send it after the
-          // current assistant turn has gone quiet instead of dropping it.
-          keyboardEvent.preventDefault()
-          keyboardEvent.stopImmediatePropagation()
-          const setValue = Object.getOwnPropertyDescriptor(
-            HTMLTextAreaElement.prototype,
-            'value'
-          )?.set
-          setValue?.call(input, '')
-          input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
-
-          if (pendingAssistantReply.current) {
-            queuedComposerMessages.current.push(message)
-            toast.success('Tin nh\u1EAFn \u0111\u00E3 \u0111\u01B0\u1EE3c x\u1EBFp h\u00E0ng, s\u1EBD g\u1EEDi sau khi bot ph\u1EA3n h\u1ED3i.')
-            return
+          queueCurrentComposerMessage(keyboardEvent, input)
+        }
+        const queueComposerClick = (event: Event) => {
+          const target = event.target
+          if (!(target instanceof Element) || !target.closest('.bpComposerSendButton')) return
+          const input = root.querySelector<HTMLTextAreaElement>('.bpComposerInput')
+          if (input) queueCurrentComposerMessage(event, input)
+        }
+        const trackComposerDraft = (event: Event) => {
+          const input = event.target
+          if (!(input instanceof HTMLTextAreaElement) || !input.matches('.bpComposerInput')) return
+          if (!pendingAssistantReply.current) return
+          pendingComposerDraft.current = input.value.trim() || null
+          if (pendingComposerDraft.current && !queuedDraftNoticeShown.current) {
+            queuedDraftNoticeShown.current = true
+            toast.success('Tin nh\u1EAFn s\u1EBD t\u1EF1 \u0111\u1ED9ng g\u1EEDi sau ph\u1EA3n h\u1ED3i hi\u1EC7n t\u1EA1i.')
           }
-
-          pendingAssistantReply.current = true
-          void window.botpress.sendMessage(message).catch((error: unknown) => {
-            pendingAssistantReply.current = false
-            queuedComposerMessages.current.unshift(message)
-            console.error('[Botpress] Could not send composer message:', error)
-            toast.error('Tin nh\u1EAFn ch\u01B0a g\u1EEDi \u0111\u01B0\u1EE3c. H\u00E3y th\u1EED l\u1EA1i sau.')
-          })
+          if (!pendingComposerDraft.current) queuedDraftNoticeShown.current = false
         }
         root.addEventListener('keydown', queueComposerMessage, true)
-        composerQueueListeners.current.set(root, queueComposerMessage)
+        root.addEventListener('click', queueComposerClick, true)
+        root.addEventListener('input', trackComposerDraft, true)
+        composerQueueListeners.current.set(root, () => {
+          root.removeEventListener('keydown', queueComposerMessage, true)
+          root.removeEventListener('click', queueComposerClick, true)
+          root.removeEventListener('input', trackComposerDraft, true)
+        })
       }
     }
 
@@ -348,7 +359,7 @@ export default function ChatBot() {
     brandingShadowObservers.current.forEach((observer) => observer.disconnect())
     brandingShadowObservers.current.clear()
     composerQueueListeners.current.forEach((listener, root) => {
-      root.removeEventListener('keydown', listener, true)
+      listener()
     })
     composerQueueListeners.current.clear()
     if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
@@ -359,6 +370,8 @@ export default function ChatBot() {
     if (!botReady || !conversationId || !webchat) return
 
     queuedComposerMessages.current = []
+    pendingComposerDraft.current = null
+    queuedDraftNoticeShown.current = false
     pendingAssistantReply.current = false
 
     const unsubscribeSent = webchat.on('messageSent', (message: unknown) => {
@@ -378,8 +391,19 @@ export default function ChatBot() {
       if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
       queuedMessageFlushTimer.current = setTimeout(() => {
         pendingAssistantReply.current = false
-        const nextMessage = queuedComposerMessages.current.shift()
+        const nextMessage = queuedComposerMessages.current.shift() ?? pendingComposerDraft.current
+        pendingComposerDraft.current = null
+        queuedDraftNoticeShown.current = false
         if (!nextMessage || window.botpress?.conversationId !== conversationId) return
+
+        const composerInput = [...composerQueueListeners.current.keys()]
+          .map((root) => root.querySelector<HTMLTextAreaElement>('.bpComposerInput'))
+          .find((input) => input?.value.trim() === nextMessage)
+        if (composerInput) {
+          const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+          setValue?.call(composerInput, '')
+          composerInput.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
+        }
 
         pendingAssistantReply.current = true
         void webchat.sendMessage(nextMessage).catch((error: unknown) => {
@@ -396,6 +420,8 @@ export default function ChatBot() {
       if (typeof unsubscribeMessage === 'function') unsubscribeMessage()
       if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
       queuedComposerMessages.current = []
+      pendingComposerDraft.current = null
+      queuedDraftNoticeShown.current = false
       pendingAssistantReply.current = false
     }
   }, [botReady, conversationId])
