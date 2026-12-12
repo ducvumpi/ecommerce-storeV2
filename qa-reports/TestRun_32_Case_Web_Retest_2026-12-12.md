@@ -77,3 +77,51 @@ Các verdict không nằm trong lượt retest cuối được giữ nguyên t�
 | Vercel | Deploy success | GitHub commit status cho `12882db` báo Vercel success. |
 | Botpress G07 | Pass | Sau publish, production trả “Áo thun nam Daily được làm từ chất liệu Cotton bạn nhé.” cho follow-up “Chất liệu gì?”. |
 | P03 | Pass | Production retest với hai tin gửi nối tiếp bằng Enter events trong browser: tin thứ hai được xếp hàng, vào transcript và nhận phản hồi sau lượt đầu. Chưa thử bàn phím vật lý. |
+
+## Kiểm thử bổ sung hội thoại dài, có ngữ cảnh — 2026-12-12
+
+| Lượt | Kết quả | Câu hỏi / quan sát |
+|---|---|---|
+| NL01 | Pass | “Mình đang tìm một chiếc áo thun nam để mặc đi làm hằng ngày, ưu tiên màu đen, size M, giá tối đa 300.000đ. Trong các mẫu phù hợp, bạn kiểm tra giúp mình mẫu Daily còn hàng không và giá hiện tại bao nhiêu?” Bot trả Daily Đen/M còn 24 chiếc, 219.000đ. |
+| NL02 | Partial | Hỏi tiếp chất liệu của “đúng mẫu đó”, giữ nguyên màu/size. Bot không trả thuộc tính và báo lỗi tạm thời khi truy xuất dữ liệu chất liệu. |
+| NL03 | Pass | Đổi riêng màu Đen sang Trắng, giữ áo thun nam/M/≤300.000đ. Bot liệt kê 10 kết quả dưới 300.000đ, gồm Basic, Daily, Weekend, Urban, Premium. |
+| NL04 | Partial | Thay toàn bộ tiêu chí bằng áo len nữ/L/Kem hoặc Be/<400.000đ. Bot bỏ bộ lọc áo thun nam và trả đúng nhóm/giá, nhưng liệt kê mỗi mẫu hai lần (8 dòng cho 4 mẫu) do hai màu. |
+| NL05 | Partial | Hỏi riêng tồn kho màu Kem/L. Bot tiếp tục gộp “màu Kem, màu Be” trong từng tên và có hai dòng tồn kho cho mỗi mẫu; không chứng minh được tồn kho đúng biến thể màu Kem. |
+| NL06 | Partial | Làm rõ chỉ cần màu Kem, danh sách không trùng, và yêu cầu nêu nếu tồn kho không tách màu. Bot loại dòng trùng, nhưng vẫn ghi “màu Kem, màu Be” trong mỗi tên; không làm rõ được dữ liệu tồn kho theo màu. |
+
+Đánh giá: quản lý ngữ cảnh tốt khi thay đổi màu và khi thay toàn bộ loại sản phẩm/bộ lọc. Điểm yếu tái hiện là phân biệt biến thể màu và trình bày tồn kho theo biến thể; câu hỏi chất liệu có một lần lỗi tạm thời. Đây là lượt thăm dò bổ sung, không thay thế rerun đủ 32 case và không tính vào verdict baseline.
+
+## Hotfix 3 điểm hội thoại dài — publish và retest 2026-12-12
+
+- `search_products`: bỏ các stage âm thầm bỏ lọc màu/style hoặc nới giá; màu được yêu cầu vẫn phải khớp chính xác. Khử các entry trùng cùng tên/giá/bộ biến thể trước khi tính count và phân trang.
+- `get_product_detail`: tăng khả năng chịu lỗi với tối đa 3 lần thử; nếu API vẫn lỗi, dùng `conversation.lastProductResults` khi có đúng `product_id` đã xác minh, nếu không mới trả lỗi.
+- Botpress báo `Bot published successfully!`.
+
+| Kiểm tra production sau publish | Kết quả | Bằng chứng |
+|---|---|---|
+| Chất liệu và tồn kho Daily Đen/M | Pass | Câu hỏi dài trả Daily Đen/M còn 24 chiếc, 219.000đ, Cotton. |
+| Lọc riêng áo len nữ Kem/L dưới 400.000đ | Pass | Trả đúng 4 mẫu Basic/Daily/Weekend/Urban, chỉ màu Kem, không trùng, giá trong trần. |
+| Tồn kho chính xác theo biến thể | Pass | Follow-up Daily Kem/L trả 36 chiếc và chỉ ghi màu Kem. |
+
+Ghi chú: không chủ động làm Supabase lỗi để ép nhánh retry/cache; chỉ xác minh trả lời thông thường sau phát hành. Số tồn là dữ liệu production tại thời điểm retest.
+
+### Xác minh lại production sau yêu cầu kiểm tra — 2026-12-12
+
+| Hạng mục | Kết quả | Ghi nhận |
+|---|---|---|
+| Daily Đen/M: tồn, giá, chất liệu | Pass | Trả 24 chiếc, 219.000đ, Cotton trong cùng một câu hỏi dài. |
+| Áo len nữ Kem/L dưới 400.000đ | Pass | Trả đúng 4 mẫu không trùng: Basic 329.000đ, Daily 349.000đ, Weekend 369.000đ, Urban 389.000đ. |
+| Follow-up tồn kho Daily Kem/L | Pass | Trả 36 chiếc, 349.000đ, tên biến thể chỉ ghi màu Kem. |
+
+Giới hạn: chưa gây lỗi Supabase có kiểm soát; phần retry/cache fallback chưa được fault-injection test.
+
+### Hotfix carousel trùng — publish và retest 2026-12-12
+
+- Bổ sung chỉ dẫn ở Autonomous Instructions: yêu cầu xem ảnh chỉ gửi lời dẫn ngắn; không phát carousel/card từ Autonomous. Nhánh carousel `Standard` là nguồn gửi card hình duy nhất.
+- Botpress publish thành công. Production retest: tìm áo len nữ Kem/L dưới 400.000đ, sau đó hỏi “xem ảnh”. Transcript chỉ còn **một** carousel có nút “Xem sản phẩm” (Basic, Daily, Weekend); trước sửa có hai carousel riêng (4 mục không nút và 3 mục có nút).
+- Giới hạn hiện tại: carousel có nút đang hiển thị 3 sản phẩm; Urban trong danh sách 4 sản phẩm chưa nằm trong carousel.
+
+### Bổ sung câu tư vấn khi hiển thị carousel — publish và retest 2026-12-12
+
+- Thêm Text card sau carousel ở các nhánh 1/2/3+ sản phẩm. Nội dung: “Mình gửi các mẫu phù hợp bên dưới để bạn xem hình và thông tin chi tiết; bấm ‘Xem sản phẩm’ ở mẫu bạn quan tâm nhé.”
+- Retest production sau câu “xem ảnh”: một carousel có CTA, tiếp theo là đúng một câu hướng dẫn trên. Không phát sinh carousel thứ hai.

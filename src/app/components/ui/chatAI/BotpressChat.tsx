@@ -11,13 +11,13 @@ const CHAT_ORDER_TOKEN_REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const OFFLINE_TOAST_ID = 'botpress-offline-status'
 const RETRY_TOAST_ID = 'botpress-send-retry'
 const BOTPRESS_INIT_CONFIG = {
-  botId: '1bce5285-a0d0-4ed1-819f-f24629dc4f4a',
-  clientId: '78266365-850a-49cb-98a4-df4f6e59a125',
+  botId: '5575de3f-8a8d-41fa-9c3e-e5c1c6d83728',
+  clientId: '655b8104-5208-46af-b21b-c762a9ff0cf7',
   configuration: {
     version: 'v2',
     composerPlaceholder: '"Tôi có thể giúp gì cho bạn hôm nay?"',
     botName: 'Trợ lý Nai Tiệm Mùa Chậm.',
-    botAvatar: 'https://files.bpcontent.cloud/2026/12/10/02/20261210022414-8KRBARW0.png',
+    botAvatar: 'https://files.bpcontent.cloud/2026/12/12/17/20261212170346-FGTX4GT2.png',
     botDescription: 'Mua sắm tự động giúp người dùng duyệt sản phẩm, xem chi tiết, tra cứu giá và nhận tư vấn nhanh chóng trong quá trình mua hàng.',
     website: { title: 'https://tiem-mua-cham-store.vercel.app/', link: 'https://tiem-mua-cham-store.vercel.app/' },
     email: { title: 'tiemmuacham@gmail.com', link: 'tiemmuacham@gmail.com' },
