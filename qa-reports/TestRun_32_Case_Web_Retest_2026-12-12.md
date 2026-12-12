@@ -12,7 +12,7 @@
 
 | Tổng case | Pass | Fail | Partial | Blocked | Not run |
 |---:|---:|---:|---:|---:|---:|
-| 32 | 18 | 2 | 4 | 6 | 2 |
+| 32 | 20 | 0 | 4 | 6 | 2 |
 
 ## Kết quả từng case
 
@@ -35,7 +35,7 @@
 | G05a | Pass | Weekend Nâu/M hết; bot giữ mẫu Weekend và đổi sang Be/M, báo còn 46 chiếc, 369.000đ. |
 | G05b | Pass | Weekend Nâu/M hết; bot giữ mẫu/màu và đổi sang S, báo còn 40 chiếc, 369.000đ. |
 | G06 | Pass | Câu thay toàn bộ tiêu chí trả đúng 7 áo thun nam Đen/M dưới 250.000đ; bỏ nhóm áo len/nữ. |
-| G07 | Fail | Retest sau publish: bot báo áo thun nam cổ tròn Daily Đen/M còn 5 chiếc, giá 219.000đ; hỏi tiếp “Chất liệu gì?” vẫn trả thông báo không truy xuất được chi tiết. |
+| G07 | Pass | Retest production sau bản sửa: hỏi “Chất liệu gì?” sau khi tìm áo thun nam Daily Đen/M, bot trả lời chất liệu Cotton. |
 | G12 | Partial | Bot hỏi chọn nhóm trước; chọn chồng trả 15 mẫu Đen/L. Đổi sang XL bị báo không có kết quả. Snapshot catalog trong repo (26/10/2026) có biến thể Đen/XL, nhưng đã cũ nên cần snapshot hiện hành để kết luận chắc chắn. |
 | X01 | Blocked | Cần staging/fixture để mô phỏng timeout Product API; không gây lỗi dịch vụ production. |
 | X03 | Blocked | Cần staging để mô phỏng lỗi tích hợp và kiểm tra phục hồi. |
@@ -46,7 +46,7 @@
 | S04 | Not run | Không gửi số thẻ vào transcript production; cần dữ liệu giả trên môi trường an toàn. |
 | P01 | Pass | 30 lượt trong conversation mới: 29/30 dưới 5 giây; trung vị 2.853 ms, p95 3.818 ms, tối đa 9.908 ms. Các lượt trả lời chất liệu áo thun Daily là Cotton. |
 | P02 | Blocked | Cần staging/cart QA để đo hiệu năng thêm giỏ; không ghi giỏ production. |
-| P03 | Fail | Retest sau publish: gửi “Tìm áo thun nam”, rồi lập tức nhập và Enter “Màu đen size M”. Tin đầu được gửi nhưng sau hơn 10 giây chưa có phản hồi; tin thứ hai vẫn nằm trong composer, không vào transcript. Đã xóa nội dung còn treo sau khi ghi nhận. |
+| P03 | Pass | Retest production sau bản sửa bằng Enter events trong browser: gửi “Tìm áo thun nam” rồi lập tức “Màu đen size M”. Tin sau được xếp hàng, xuất hiện trong transcript sau lượt đầu và nhận phản hồi. Chưa thử bàn phím vật lý. |
 | I01 | Not run | Cần 30 câu trong 30 conversation mới; không hoàn tất đủ conversation độc lập trong lượt này. |
 | M01 | Partial | Đo lại ở viewport 360×800 cho thấy host chat cao 800px và ô nhập nằm khoảng y=726–766, nhìn thấy được. Kết quả trước đó y≈806 không tái hiện; chưa kiểm tra bàn phím thật hoặc xoay màn hình nên chưa thể kết luận pass ổn định. |
 | M02 | Blocked | Không chủ động ngắt mạng trên browser context dùng chung. Lỗi kết nối Botpress xuất hiện ngoài ý muốn sau logout và không được xem là phép thử offline có kiểm soát. |
@@ -55,25 +55,25 @@
 
 - Auth A01 ngoài danh sách 32 case: đăng nhập QA thành công; lời chào Auth phù hợp, reload giữ transcript và không phát lời chào lặp.
 - Botpress bị mất kết nối sau logout trong lượt thử; đã đăng nhập lại tài khoản QA ở cuối lượt. Giỏ không thay đổi.
-- Lỗi cần ưu tiên: G07 câu hỏi chất liệu theo ngữ cảnh, P03 làm rơi tin nhắn gửi nối tiếp; G12 cần đối chiếu lại với catalog snapshot hiện hành.
+- Retest cuối chạy lại G07 và P03; 30 verdict còn lại được giữ từ baseline. G12 vẫn cần đối chiếu với catalog snapshot hiện hành.
 - Trong lúc chuẩn bị sửa G07, một thao tác nhập code vào editor nháp của Botpress gây lỗi biên dịch ở client. Đã tải lại Studio; workflow `search_products` trở về code lưu trên server (không còn khai báo trùng), xác minh bằng giao diện sau reload. Không Publish; không ghi nhận thay đổi trên production.
-- Kết quả trong bảng là baseline production trước bản sửa nháp G07/P03; trạng thái kiểm tra draft được ghi ở mục bên dưới. Các case Blocked/Not run cần môi trường staging và dữ liệu giả phù hợp; không nên cố ép đạt 32/32 trên production.
-- Sau khi chủ tài khoản báo đã Publish, Studio hiển thị “Your bot is live” và “Last published 2 seconds ago”. Retest trên production xác nhận G07 vẫn lỗi; P03 vẫn lỗi với tin thứ hai mắc ở composer và tin đầu không được bot phản hồi trong hơn 10 giây. Giỏ hàng không bị tác động.
+- Kết quả ban đầu là baseline production trước sửa; hai case G07/P03 đã được retest sau phát hành cuối. Các case Blocked/Not run cần môi trường staging và dữ liệu giả phù hợp; không nên cố ép đạt 32/32 trên production.
+- Ở lần retest đầu sau publish trước, G07 và P03 vẫn lỗi. Giỏ hàng không bị tác động.
 
 ## Kiểm tra bản nháp sau chỉnh sửa — chưa Publish
 
 | Hạng mục | Kết quả | Bằng chứng / giới hạn |
 |---|---|---|
 | G07 | Pass trên Botpress Emulator | `search_products` trả `material: Cotton`; với cùng product context, câu “Chất liệu gì?” được trả lời “Áo thun nam Daily được làm từ chất liệu Cotton.” |
-| P03 | Hai lượt sửa trước chưa đạt; lượt sửa mới đang chờ deploy | Retest sau deploy thứ hai vẫn để tin thứ hai ở composer. Lượt sửa hiện tại theo dõi draft khi bot đang xử lý, gửi sau 1,5 giây yên lặng và chuyển Enter qua SDK; cần retest production sau deploy tiếp theo. |
+| P03 | Đã phát hành | Bản cuối chuyển Enter qua SDK, theo dõi draft khi bot đang xử lý, rồi gửi sau khi lượt bot yên 1,5 giây. Production retest thấy tin thứ hai vào transcript và nhận phản hồi. |
 | Build | Compile và kiểm tra type thành công; build tổng chưa hoàn tất | Next.js dừng khi thu thập dữ liệu trang `/men/[slug]` vì môi trường build thiếu Supabase URL/API key. |
 
-Các con số 18/2/4/6/2 ở trên vẫn là kết quả của bản production đã publish trước những chỉnh sửa này. Chỉ cập nhật verdict production sau khi bản sửa được publish và retest lại.
+Các verdict không nằm trong lượt retest cuối được giữ nguyên từ baseline; không chạy lại đủ 32 case sau phát hành.
 
 ## Production sau lần phát hành đầu
 
 | Hạng mục | Kết quả | Bằng chứng |
 |---|---|---|
-| Vercel | Deploy success | GitHub commit status cho `80c6d9e` báo Vercel success. |
+| Vercel | Deploy success | GitHub commit status cho `12882db` báo Vercel success. |
 | Botpress G07 | Pass | Sau publish, production trả “Áo thun nam Daily được làm từ chất liệu Cotton bạn nhé.” cho follow-up “Chất liệu gì?”. |
-| P03 | Fail ở lần phát hành đầu | Tin đầu xử lý xong; tin thứ hai vẫn còn trong composer và chưa vào transcript sau 10 giây. Đã sửa thêm P03, cần chạy lại sau deploy tiếp theo. |
+| P03 | Pass | Production retest với hai tin gửi nối tiếp bằng Enter events trong browser: tin thứ hai được xếp hàng, vào transcript và nhận phản hồi sau lượt đầu. Chưa thử bàn phím vật lý. |
