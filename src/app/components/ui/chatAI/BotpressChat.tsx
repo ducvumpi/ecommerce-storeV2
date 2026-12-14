@@ -48,6 +48,18 @@ const BOTPRESS_INIT_CONFIG = {
 }
 const GUEST_GREETING_TEXT =
   'Xin chào! Tôi có thể giúp tìm hoặc tư vấn sản phẩm. Nếu muốn tra cứu đơn hàng, vui lòng đăng nhập tài khoản trước nhé.'
+
+function isGuestGreetingText(text: string) {
+  if (text.startsWith(GUEST_GREETING_TEXT)) return true
+  const normalized = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLocaleLowerCase('vi')
+  return /^(?:xin chao|chao ban)\b/.test(normalized) &&
+    /tim hoac tu van san pham/.test(normalized) &&
+    /dang nhap/.test(normalized)
+}
 const AUTH_GREETING_TEXT = 'Xin ch\u00e0o! T\u00f4i c\u00f3 th\u1ec3 gi\u00fap g\u00ec cho b\u1ea1n?'
 
 function identityStorageKey(conversationId: string) {
@@ -163,7 +175,7 @@ export default function ChatBot() {
       let firstGreeting: 'guest' | 'auth' | null = null
       messages.forEach((message) => {
         const text = message.textContent?.trim() ?? ''
-        const isGuestGreeting = text.startsWith(GUEST_GREETING_TEXT)
+        const isGuestGreeting = isGuestGreetingText(text)
         const isAuthGreeting = text.startsWith(AUTH_GREETING_TEXT)
         const container = message.closest<HTMLElement>('.bpMessageContainer')
         if (!container) return
@@ -192,7 +204,7 @@ export default function ChatBot() {
           let lastGreetingIndex = -1
           orderedContainers.forEach((item, index) => {
             const greeting = item.querySelector<HTMLElement>('.bpMessageBlocksTextText')?.textContent?.trim() ?? ''
-            if (greeting.startsWith(GUEST_GREETING_TEXT) || greeting.startsWith(AUTH_GREETING_TEXT)) {
+            if (isGuestGreetingText(greeting) || greeting.startsWith(AUTH_GREETING_TEXT)) {
               lastGreetingIndex = index
             }
           })
@@ -544,20 +556,38 @@ export default function ChatBot() {
 
   useEffect(() => {
     let active = true
-    let authChanged = false
+    let authInitialized = false
+    let pendingAuthUser: User | null | undefined
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        authChanged = true
-        if (active) setUser(session?.user ?? null)
+      (event, session) => {
+        if (!active) return
+        const nextUser = session?.user ?? null
+
+        // An empty INITIAL_SESSION can arrive while Supabase is restoring or
+        // refreshing its persisted session. Keep the identity unresolved until
+        // getUser() confirms Auth or Guest; otherwise Guest is sent too early.
+        if (!authInitialized) {
+          if (session?.user) pendingAuthUser = session.user
+          else if (event === 'SIGNED_OUT') pendingAuthUser = null
+          return
+        }
+
+        setUser(nextUser)
       }
     )
     void supabase.auth.getUser().then(({ data, error }) => {
-      if (!active || authChanged) return
+      if (!active) return
       if (error && error.name !== 'AuthSessionMissingError') {
         console.error('Failed to read chat user:', error)
+        // Fail closed on an auth/network error: do not start a Guest flow.
         return
       }
-      setUser(data.user)
+      authInitialized = true
+      setUser(pendingAuthUser !== undefined ? pendingAuthUser : data.user)
+    }).catch((error) => {
+      if (!active) return
+      console.error('Failed to initialize chat identity:', error)
+      // Leave user undefined so neither identity trigger fires until verified.
     })
     return () => {
       active = false
