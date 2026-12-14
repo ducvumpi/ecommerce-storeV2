@@ -685,6 +685,67 @@ export default function ChatBot() {
         (lastIdentity?.startsWith('auth:') ?? false) ||
         authenticatedSessionSeen.current
       const conversationWasResetForLogout = logoutResetConversations.current.has(conversationId)
+      const transitioningFromGuest = previousIdentity === 'guest' ||
+        (previousIdentity == null && guestEventWasSent)
+
+      // A Guest User Choice card can remain active while it waits for a button.
+      // In that same Botpress conversation the Auth custom trigger may be
+      // received, but the pending Capture Information node can keep the flow
+      // on the Guest branch. Start a clean Auth conversation only for a real
+      // Guest -> Auth transition; same-identity page reloads stay in place.
+      if (user && transitioningFromGuest) {
+        const webchat = window.botpress
+        if (!webchat?.restartConversation || webchat.conversationId !== conversationId) {
+          toast.error('Không thể tạo phiên tư vấn sau đăng nhập. Vui lòng thử tải lại trang.')
+          return
+        }
+
+        reopenChatAfterIdentitySync.current = typeof webchat.isOpen === 'function'
+          ? webchat.isOpen()
+          : true
+        if (reopenChatAfterIdentitySync.current && typeof webchat.close === 'function') webchat.close()
+
+        let unsubscribeConversation: (() => void) | undefined
+        let conversationTimeout: ReturnType<typeof setTimeout> | undefined
+        const conversationChanged = new Promise<string>((resolve) => {
+          unsubscribeConversation = webchat.on('conversation', (nextId) => {
+            if (typeof nextId === 'string' && nextId !== conversationId) resolve(nextId)
+          }) ?? undefined
+        })
+
+        try {
+          await webchat.restartConversation()
+          const nextConversationId = webchat.conversationId
+          const confirmedConversationId = nextConversationId && nextConversationId !== conversationId
+            ? nextConversationId
+            : await Promise.race([
+              conversationChanged,
+              new Promise<string>((_, reject) => {
+                conversationTimeout = setTimeout(() => {
+                  reject(new Error('Botpress did not confirm a fresh conversation after login.'))
+                }, 10_000)
+              }),
+            ])
+          chatOrderTokenRefresh.current.delete(conversationId)
+          setConversationId(confirmedConversationId)
+          return
+        } catch (error) {
+          const nextConversationId = webchat.conversationId
+          if (nextConversationId && nextConversationId !== conversationId) {
+            chatOrderTokenRefresh.current.delete(conversationId)
+            setConversationId(nextConversationId)
+            return
+          }
+          console.error('Failed to start a fresh Botpress conversation after login:', error)
+          if (typeof webchat.close === 'function') webchat.close()
+          reopenChatAfterIdentitySync.current = false
+          toast.error('Chatbot chưa thể mở menu tài khoản sau đăng nhập. Vui lòng thử lại.')
+          return
+        } finally {
+          if (conversationTimeout) clearTimeout(conversationTimeout)
+          unsubscribeConversation?.()
+        }
+      }
 
       // Keep shopping context during idle periods, but start a clean guest
       // conversation when an authenticated session ends so order details and
