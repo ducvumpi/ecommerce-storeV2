@@ -62,6 +62,18 @@ function isGuestGreetingText(text: string) {
 }
 const AUTH_GREETING_TEXT = 'Xin ch\u00e0o! T\u00f4i c\u00f3 th\u1ec3 gi\u00fap g\u00ec cho b\u1ea1n?'
 
+function isAuthGreetingText(text: string) {
+  if (text.startsWith(AUTH_GREETING_TEXT)) return true
+  const normalized = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLocaleLowerCase('vi')
+  return /^(?:xin chao|chao ban)\b/.test(normalized) &&
+    /san sang ho tro ban tim kiem san pham/.test(normalized) &&
+    /ban can tim gi hom nay/.test(normalized)
+}
+
 function identityStorageKey(conversationId: string) {
   const botId = window.botpress?.botId || window.botpress?.clientId || 'store'
   return `${IDENTITY_STORAGE_PREFIX}:${botId}:${conversationId}`
@@ -176,7 +188,7 @@ export default function ChatBot() {
       messages.forEach((message) => {
         const text = message.textContent?.trim() ?? ''
         const isGuestGreeting = isGuestGreetingText(text)
-        const isAuthGreeting = text.startsWith(AUTH_GREETING_TEXT)
+        const isAuthGreeting = isAuthGreetingText(text)
         const container = message.closest<HTMLElement>('.bpMessageContainer')
         if (!container) return
 
@@ -204,7 +216,7 @@ export default function ChatBot() {
           let lastGreetingIndex = -1
           orderedContainers.forEach((item, index) => {
             const greeting = item.querySelector<HTMLElement>('.bpMessageBlocksTextText')?.textContent?.trim() ?? ''
-            if (isGuestGreetingText(greeting) || greeting.startsWith(AUTH_GREETING_TEXT)) {
+            if (isGuestGreetingText(greeting) || isAuthGreetingText(greeting)) {
               lastGreetingIndex = index
             }
           })
@@ -765,9 +777,12 @@ export default function ChatBot() {
         }
 
         const { profile, chatOrderToken } = await profileResponse.json()
+        const tokenRefreshOnly = lastIdentity === identity
         payload = {
           type,
-          text: `__auth__${profile.email}__${profile.id}__true`,
+          text: tokenRefreshOnly
+            ? '__auth_refresh_only__'
+            : `__auth__${profile.email}__${profile.id}__true`,
           email: profile.email,
           userId: profile.id,
           profile,
@@ -775,7 +790,7 @@ export default function ChatBot() {
           isLoggedIn: true,
           // Re-establish the order lookup capability after a page reload or a
           // new conversation without replaying the auth greeting.
-          ...(lastIdentity === identity ? { tokenRefreshOnly: true } : {}),
+          ...(tokenRefreshOnly ? { tokenRefreshOnly: true } : {}),
         }
       } else {
         payload = {
@@ -882,7 +897,7 @@ export default function ChatBot() {
 
         await webchat.sendEvent({
           type: 'auth',
-          text: `__auth__${profile.email}__${profile.id}__true`,
+          text: '__auth_refresh_only__',
           email: profile.email,
           userId: profile.id,
           profile,
