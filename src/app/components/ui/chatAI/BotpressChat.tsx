@@ -777,7 +777,10 @@ export default function ChatBot() {
         }
 
         const { profile, chatOrderToken } = await profileResponse.json()
-        const tokenRefreshOnly = lastIdentity === identity
+        // Only suppress the Auth greeting when this exact conversation is
+        // already authenticated. A global last identity also matches a new
+        // conversation after login/logout and incorrectly skips User Choice.
+        const tokenRefreshOnly = previousIdentity === identity
         payload = {
           type,
           text: tokenRefreshOnly
