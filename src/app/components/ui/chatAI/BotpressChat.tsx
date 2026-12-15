@@ -639,12 +639,13 @@ export default function ChatBot() {
   }, [])
 
   const handleInjectReady = () => {
-    if (!window.botpress) return
+    const webchat = window.botpress
+    if (!webchat) return
     document.documentElement.dataset.chatIdentityReady = 'false'
     if (!readyListenerAdded.current) {
       readyListenerAdded.current = true
       const syncConversation = (id?: unknown) => {
-        const currentId = typeof id === 'string' ? id : window.botpress?.conversationId
+        const currentId = typeof id === 'string' ? id : webchat.conversationId
         if (currentId) {
           if (logoutResetSourceConversation.current && currentId !== logoutResetSourceConversation.current) {
             logoutResetConversations.current.add(currentId)
@@ -653,17 +654,40 @@ export default function ChatBot() {
           setConversationId(currentId)
         }
       }
-      window.botpress.on('webchat:initialized', () => {
+      webchat.on('webchat:initialized', () => {
         syncConversation()
         setBotInitialized(true)
       })
-      window.botpress.on('webchat:ready', () => {
+      webchat.on('webchat:ready', () => {
         syncConversation()
         setBotReady(true)
         hideBotpressBranding()
       })
-      window.botpress.on('conversation', syncConversation)
-      window.botpress.on('webchat:opened', () => syncConversation())
+      webchat.on('conversation', syncConversation)
+      webchat.on('webchat:opened', () => {
+        syncConversation()
+        // Restored Webchat sessions can emit `webchat:opened` without emitting
+        // `webchat:ready` again. An open client with a conversation and the
+        // messaging methods available is sufficient to continue identity sync.
+        if (
+          webchat.conversationId &&
+          webchat.sendEvent &&
+          webchat.sendMessage
+        ) {
+          setBotReady(true)
+          hideBotpressBranding()
+        }
+      })
+    }
+    // The component can remount while Next.js reuses the injected Webchat SDK.
+    // In that case the ready event may have fired before these listeners exist.
+    if (
+      webchat.conversationId &&
+      webchat.isOpen?.() &&
+      webchat.sendEvent &&
+      webchat.sendMessage
+    ) {
+      setBotReady(true)
     }
     // Only load the configuration after the SDK and its ready listener exist.
     setInjectReady(true)
@@ -974,12 +998,16 @@ export default function ChatBot() {
         ? waitForBotpressReply(conversationId)
         : null
       await window.botpress!.sendEvent(payload)
-      const guestReady = guestReply ? await guestReply : true
       if (window.botpress?.conversationId !== conversationId || desiredIdentity.current !== identity) return
-      if (!guestReady) {
-        reopenChatAfterIdentitySync.current = false
-        toast.error('Chatbot chưa kết nối xong. Vui lòng tải lại trang trước khi gửi tin nhắn.')
-        return
+      if (guestReply) {
+        // A missing greeting must not leave the composer locked forever. The
+        // identity event was accepted; keep the timeout as diagnostics, not as
+        // a readiness gate.
+        void guestReply.then((received) => {
+          if (!received && window.botpress?.conversationId === conversationId) {
+            console.warn('[Botpress] Guest identity event was accepted, but no bot reply arrived before the greeting timeout.')
+          }
+        })
       }
       sentIdentities.current.set(key, identity)
       if (reopenChatAfterIdentitySync.current) {
