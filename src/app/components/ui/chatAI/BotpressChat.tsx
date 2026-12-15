@@ -669,11 +669,7 @@ export default function ChatBot() {
         // Restored Webchat sessions can emit `webchat:opened` without emitting
         // `webchat:ready` again. An open client with a conversation and the
         // messaging methods available is sufficient to continue identity sync.
-        if (
-          webchat.conversationId &&
-          webchat.sendEvent &&
-          webchat.sendMessage
-        ) {
+        if (webchat.conversationId) {
           setBotReady(true)
           hideBotpressBranding()
         }
@@ -683,9 +679,7 @@ export default function ChatBot() {
     // In that case the ready event may have fired before these listeners exist.
     if (
       webchat.conversationId &&
-      webchat.isOpen?.() &&
-      webchat.sendEvent &&
-      webchat.sendMessage
+      webchat.isOpen?.()
     ) {
       setBotReady(true)
     }
