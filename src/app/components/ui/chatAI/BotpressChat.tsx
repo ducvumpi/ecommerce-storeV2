@@ -531,15 +531,24 @@ export default function ChatBot() {
         if (!pendingAssistantReply.current || window.botpress?.conversationId !== conversationId) return
 
         pendingAssistantReply.current = false
-        const nextMessage = queuedComposerMessages.current.shift() ?? pendingComposerDraft.current
+        const queuedMessage = queuedComposerMessages.current.shift()
+        const draftMessage = pendingComposerDraft.current
         pendingComposerDraft.current = null
         queuedDraftNoticeShown.current = false
 
-        if (nextMessage) {
-          // A user echo means the previous message reached Webchat; never
-          // resend it automatically. Release only the following queued turn.
-          toast.error('Bot đang phản hồi chậm. Đang tiếp tục với tin nhắn kế tiếp trong hàng chờ.')
-          sendQueuedMessage(nextMessage)
+        if (queuedMessage) {
+          // Do not start another turn when the previous delivered message has
+          // no assistant reply. Keep the remaining queue intact and require an
+          // explicit retry so a stalled production turn cannot cascade.
+          setFailedComposerMessage(queuedMessage)
+          toast.error('Bot chưa phản hồi. Tin nhắn kế tiếp chưa được gửi; hãy bấm “Gửi lại” để tiếp tục.')
+          return
+        }
+
+        if (draftMessage) {
+          // A draft is still visible in the composer; leave it there for the
+          // user to decide when to send, rather than also offering a retry.
+          toast.error('Bot chưa phản hồi. Tin nhắn đang soạn vẫn ở ô nhập và chưa được gửi.')
           return
         }
 
