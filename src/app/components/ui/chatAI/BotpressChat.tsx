@@ -11,8 +11,8 @@ const CHAT_ORDER_TOKEN_REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const OFFLINE_TOAST_ID = 'botpress-offline-status'
 const RETRY_TOAST_ID = 'botpress-send-retry'
 const BOTPRESS_INIT_CONFIG = {
-  botId: '5575de3f-8a8d-41fa-9c3e-e5c1c6d83728',
-  clientId: '655b8104-5208-46af-b21b-c762a9ff0cf7',
+  botId: '41b0fec8-d8d4-4af2-a2a5-0f8e5631b7bd',
+  clientId: '55d36099-5059-431b-a556-39427e516900',
   configuration: {
     version: 'v2',
     composerPlaceholder: '"Tôi có thể giúp gì cho bạn hôm nay?"',
