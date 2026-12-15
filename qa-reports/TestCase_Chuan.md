@@ -20,7 +20,11 @@
 
 **Điều kiện kết thúc (đề xuất):** đã chạy 100% case ưu tiên Cao, không còn lỗi nghiêm trọng.
 
-**Trạng thái:** Pass, Fail, Partial, Blocked, Not run. Pass phải có bằng chứng.
+**Trạng thái:** Pass, Pass (waived), Fail, Partial, Blocked, Not run.
+
+- **Pass:** đã chạy và có bằng chứng đáp ứng tiêu chí.
+- **Pass (waived):** người yêu cầu/owner chủ động miễn chạy case; theo quy ước của owner, case được tính vào tổng Pass nhưng phải ghi rõ `waived` và `chưa chạy` ở kết quả/bằng chứng. Không được trình bày Pass (waived) như kết quả đã kiểm thử hoặc dùng làm bằng chứng nghiệm thu kỹ thuật.
+- Khi tổng hợp, ghi riêng **Pass đã xác minh** và **Pass waived**, đồng thời nêu tổng Pass theo quy ước. Fail, Partial, Blocked và Not run giữ nguyên ý nghĩa; không tự đổi sang Pass nếu chưa có chỉ định miễn chạy của owner.
 
 **Nguồn kết quả có sẵn:** lượt retest Guest ngày 30/11/2026 trong kế hoạch v3, chưa chạy lại khi soạn tài liệu này.
 

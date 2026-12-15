@@ -837,7 +837,7 @@ export default function ChatBot() {
           throw new Error(`Profile verification failed (${profileResponse.status}).`)
         }
 
-        const { profile, chatOrderToken } = await profileResponse.json()
+        const { profile, chatOrderToken, chatCartToken } = await profileResponse.json()
         // Only suppress the Auth greeting when this exact conversation is
         // already authenticated. A global last identity also matches a new
         // conversation after login/logout and incorrectly skips User Choice.
@@ -851,9 +851,10 @@ export default function ChatBot() {
           userId: profile.id,
           profile,
           chatOrderToken,
+          chatCartToken,
           isLoggedIn: true,
-          // Re-establish the order lookup capability after a page reload or a
-          // new conversation without replaying the auth greeting.
+          // Re-establish the short-lived order/cart read capabilities after a
+          // page reload or a new conversation without replaying the auth greeting.
           ...(tokenRefreshOnly ? { tokenRefreshOnly: true } : {}),
         }
       } else {
@@ -952,9 +953,9 @@ export default function ChatBot() {
         })
         if (!profileResponse.ok) return
 
-        const { profile, chatOrderToken } = await profileResponse.json()
+        const { profile, chatOrderToken, chatCartToken } = await profileResponse.json()
         if (
-          !chatOrderToken || profile?.id !== user.id || !active ||
+          !chatOrderToken || !chatCartToken || profile?.id !== user.id || !active ||
           desiredIdentity.current !== identity ||
           window.botpress?.conversationId !== conversationId
         ) return
@@ -966,6 +967,7 @@ export default function ChatBot() {
           userId: profile.id,
           profile,
           chatOrderToken,
+          chatCartToken,
           tokenRefreshOnly: true,
         })
         chatOrderTokenRefresh.current.set(conversationId, Date.now())

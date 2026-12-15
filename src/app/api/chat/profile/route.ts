@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createSupabaseServer } from '@/app/libs/supabaseServer'
-import { issueChatOrderToken } from '@/app/libs/chatOrderToken'
+import { issueChatCartToken, issueChatOrderToken } from '@/app/libs/chatOrderToken'
 
 /**
  * Returns only the signed-in user's basic profile. The bearer token is
@@ -69,6 +69,8 @@ export async function POST(request: Request) {
       // This short-lived capability can read only this user's chat order summary.
       // It is intentionally unavailable until the server secret is configured.
       chatOrderToken: issueChatOrderToken(user.id),
+      // A separate short-lived capability can read only this user's cart.
+      chatCartToken: issueChatCartToken(user.id),
     },
     { headers: { 'Cache-Control': 'private, no-store' } },
   )
