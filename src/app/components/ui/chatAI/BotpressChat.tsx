@@ -8,8 +8,6 @@ import './botpress-launcher.css'
 
 const IDENTITY_STORAGE_PREFIX = 'store:botpress:identity:v2'
 const CHAT_ORDER_TOKEN_REFRESH_INTERVAL_MS = 5 * 60 * 1000
-const OFFLINE_TOAST_ID = 'botpress-offline-status'
-const RETRY_TOAST_ID = 'botpress-send-retry'
 const BOTPRESS_INIT_CONFIG = {
   botId: '41b0fec8-d8d4-4af2-a2a5-0f8e5631b7bd',
   clientId: '55d36099-5059-431b-a556-39427e516900',
@@ -130,6 +128,9 @@ export default function ChatBot() {
   const [identityReady, setIdentityReady] = useState(false)
   const [injectReady, setInjectReady] = useState(false)
   const [botInitialized, setBotInitialized] = useState(false)
+  const [isOffline, setIsOffline] = useState(false)
+  const [failedComposerMessage, setFailedComposerMessage] = useState<string | null>(null)
+  const [isRetryingComposerMessage, setIsRetryingComposerMessage] = useState(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
   const sentIdentities = useRef(new Map<string, string>())
   const sentGuestEvents = useRef(new Set<string>())
@@ -154,6 +155,33 @@ export default function ChatBot() {
   const brandingShadowObservers = useRef(new Map<ShadowRoot, MutationObserver>())
   const chatOrderTokenRefresh = useRef(new Map<string, number>())
 
+  const retryFailedComposerMessage = useCallback(async () => {
+    const message = failedComposerMessage
+    const webchat = window.botpress
+    if (!message || !webchat?.sendMessage || isRetryingComposerMessage) return
+    if (!navigator.onLine) {
+      setIsOffline(true)
+      return
+    }
+
+    setIsRetryingComposerMessage(true)
+    pendingAssistantReply.current = true
+    pendingUserEchoTexts.current.push(message)
+    try {
+      await webchat.sendMessage(message)
+      setFailedComposerMessage(null)
+      setIsOffline(false)
+    } catch (error) {
+      pendingAssistantReply.current = false
+      const echoIndex = pendingUserEchoTexts.current.indexOf(message)
+      if (echoIndex >= 0) pendingUserEchoTexts.current.splice(echoIndex, 1)
+      setIsOffline(isNetworkSendError(error))
+      console.error('[Botpress] Could not retry composer message:', error)
+    } finally {
+      setIsRetryingComposerMessage(false)
+    }
+  }, [failedComposerMessage, isRetryingComposerMessage])
+
   const hideBotpressBranding = useCallback(() => {
     // Botpress renders the webchat in a Shadow DOM, so app-level CSS cannot
     // reach the composer footer or individual messages.
@@ -161,8 +189,39 @@ export default function ChatBot() {
       if (root.querySelector('[data-hide-botpress-branding]')) return
       const style = document.createElement('style')
       style.dataset.hideBotpressBranding = 'true'
-      style.textContent =
-        '.bpComposerFooter { margin-top: 20px !important; } .bpComposerFooter p { display: none !important; } [data-hide-guest-greeting="true"], [data-hide-auth-greeting="true"], [data-hide-duplicate-greeting="true"], [data-hide-empty-product-fallback="true"], [data-hide-duplicate-guest-product-summary="true"] { display: none !important; }'
+      style.textContent = `
+        .bpComposerFooter { margin-top: 20px !important; }
+        .bpComposerFooter p { display: none !important; }
+        .bpWebchat {
+          position: fixed !important;
+          right: 12px !important;
+          bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+          width: min(400px, calc(100vw - 24px)) !important;
+          height: min(680px, calc(100dvh - 124px - env(safe-area-inset-bottom))) !important;
+          max-height: calc(100dvh - 124px - env(safe-area-inset-bottom)) !important;
+        }
+        @media (max-width: 480px) {
+          .bpWebchat {
+            left: 12px !important;
+            right: 12px !important;
+            bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+            width: auto !important;
+            height: min(620px, calc(100dvh - 108px - env(safe-area-inset-bottom))) !important;
+            max-height: calc(100dvh - 108px - env(safe-area-inset-bottom)) !important;
+            border-radius: 18px !important;
+          }
+        }
+        @media (max-height: 520px) and (max-width: 900px) {
+          .bpWebchat {
+            bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+            height: calc(100dvh - 96px - env(safe-area-inset-bottom)) !important;
+            max-height: calc(100dvh - 96px - env(safe-area-inset-bottom)) !important;
+          }
+        }
+        [data-hide-guest-greeting="true"], [data-hide-auth-greeting="true"],
+        [data-hide-duplicate-greeting="true"], [data-hide-empty-product-fallback="true"],
+        [data-hide-duplicate-guest-product-summary="true"] { display: none !important; }
+      `
       root.appendChild(style)
     }
 
@@ -317,9 +376,9 @@ export default function ChatBot() {
             pendingAssistantReply.current = false
             const echoIndex = pendingUserEchoTexts.current.indexOf(message)
             if (echoIndex >= 0) pendingUserEchoTexts.current.splice(echoIndex, 1)
-            pendingComposerDraft.current = message
             console.error('[Botpress] Could not send composer message:', error)
-            toast.error('Tin nh\u1EAFn ch\u01B0a g\u1EEDi \u0111\u01B0\u1EE3c. H\u00E3y th\u1EED l\u1EA1i sau.')
+            setFailedComposerMessage(message)
+            setIsOffline(isNetworkSendError(error))
           })
         }
         const queueCurrentComposerMessage = (event: Event, input: HTMLTextAreaElement) => {
@@ -479,9 +538,9 @@ export default function ChatBot() {
           pendingAssistantReply.current = false
           const echoIndex = pendingUserEchoTexts.current.indexOf(nextMessage)
           if (echoIndex >= 0) pendingUserEchoTexts.current.splice(echoIndex, 1)
-          queuedComposerMessages.current.unshift(nextMessage)
           console.error('[Botpress] Could not send queued composer message:', error)
-          toast.error('Tin nh\u1EAFn ch\u01B0a g\u1EEDi \u0111\u01B0\u1EE3c. H\u00E3y th\u1EED l\u1EA1i sau.')
+          setFailedComposerMessage(nextMessage)
+          setIsOffline(isNetworkSendError(error))
         })
       }, 1500)
     })
@@ -505,21 +564,14 @@ export default function ChatBot() {
 
   useEffect(() => {
     const showOfflineStatus = () => {
-      toast.custom(() => (
-        <div role="status" className="rounded-lg border border-amber-300 bg-white px-4 py-3 text-sm text-stone-800 shadow-lg">
-          Mất kết nối Internet. Chat sẽ tiếp tục khi mạng được khôi phục.
-        </div>
-      ), { id: OFFLINE_TOAST_ID, duration: Infinity })
+      setIsOffline(true)
     }
-    const clearOfflineStatus = () => toast.dismiss(OFFLINE_TOAST_ID)
+    const clearOfflineStatus = () => setIsOffline(false)
     const reportNetworkRejection = (event: PromiseRejectionEvent) => {
       if (!isNetworkSendError(event.reason)) return
       event.preventDefault()
-      toast.custom(() => (
-        <div role="alert" className="rounded-lg border border-amber-300 bg-white px-4 py-3 text-sm text-stone-800 shadow-lg">
-          Tin nhắn chưa gửi được do mất kết nối. Hãy gửi lại khi mạng đã khôi phục.
-        </div>
-      ), { id: RETRY_TOAST_ID, duration: Infinity })
+      setIsOffline(!navigator.onLine)
+      setFailedComposerMessage((current) => current ?? pendingComposerDraft.current)
     }
 
     window.addEventListener('offline', showOfflineStatus)
@@ -530,8 +582,6 @@ export default function ChatBot() {
       window.removeEventListener('offline', showOfflineStatus)
       window.removeEventListener('online', clearOfflineStatus)
       window.removeEventListener('unhandledrejection', reportNetworkRejection)
-      toast.dismiss(OFFLINE_TOAST_ID)
-      toast.dismiss(RETRY_TOAST_ID)
     }
   }, [])
 
@@ -1222,6 +1272,39 @@ export default function ChatBot() {
 
   return (
     <>
+      {(isOffline || failedComposerMessage) && (
+        <div className="botpress-network-status" role={failedComposerMessage ? 'alert' : 'status'} aria-live="assertive">
+          <span>
+            {failedComposerMessage
+              ? isOffline
+                ? 'Tin nhắn chưa gửi được do mất kết nối. Hãy khôi phục mạng rồi gửi lại.'
+                : 'Tin nhắn chưa gửi được.'
+              : 'Mất kết nối Internet. Tin nhắn chưa được gửi.'}
+          </span>
+          {failedComposerMessage && (
+            <button
+              type="button"
+              className="botpress-network-status__retry"
+              onClick={() => void retryFailedComposerMessage()}
+              disabled={isOffline || isRetryingComposerMessage}
+            >
+              {isRetryingComposerMessage ? 'Đang gửi…' : 'Gửi lại'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="botpress-network-status__dismiss"
+            aria-label="Đóng thông báo kết nối"
+            onClick={() => {
+              setFailedComposerMessage(null)
+              if (!navigator.onLine) return
+              setIsOffline(false)
+            }}
+          >
+            Đóng
+          </button>
+        </div>
+      )}
       <Script
         src="https://cdn.botpress.cloud/webchat/v3.7/inject.js"
         strategy="afterInteractive"

@@ -16,6 +16,52 @@
   overflow: hidden;
 }
 
+.botpress-network-status {
+  position: fixed;
+  z-index: 2147483000;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  width: min(600px, calc(100vw - 24px));
+  align-items: center;
+  gap: 12px;
+  transform: translateX(-50%);
+  border: 1px solid #f2c77a;
+  border-radius: 12px;
+  background: #fffaf0;
+  padding: 12px 14px;
+  color: #422d16;
+  box-shadow: 0 8px 28px rgb(61 43 26 / 22%);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.botpress-network-status > span { flex: 1; }
+
+.botpress-network-status button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.botpress-network-status__retry {
+  background: #684b2e;
+  color: white;
+}
+
+.botpress-network-status__retry:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+.botpress-network-status__dismiss {
+  background: transparent;
+  color: #684b2e;
+}
+
 @media (max-width: 480px) {
   .bpFabWrapper { right: 16px !important; }
   .bpWebchat {
