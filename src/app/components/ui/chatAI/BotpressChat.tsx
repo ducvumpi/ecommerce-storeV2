@@ -485,14 +485,73 @@ export default function ChatBot() {
     const webchat = window.botpress
     if (!botReady || !conversationId || !webchat) return
 
+    const pendingReplyTimeoutMs = 30_000
+    let pendingReplyTimeout: ReturnType<typeof setTimeout> | null = null
+    const clearPendingReplyTimeout = () => {
+      if (pendingReplyTimeout) clearTimeout(pendingReplyTimeout)
+      pendingReplyTimeout = null
+    }
+
     queuedComposerMessages.current = []
     pendingUserEchoTexts.current = []
     pendingComposerDraft.current = null
     queuedDraftNoticeShown.current = false
     pendingAssistantReply.current = false
 
+    const sendQueuedMessage = (nextMessage: string) => {
+      if (!nextMessage || window.botpress?.conversationId !== conversationId || !webchat.sendMessage) return
+
+      const composerInput = [...composerQueueListeners.current.keys()]
+        .map((root) => root.querySelector<HTMLTextAreaElement>('.bpComposerInput'))
+        .find((input) => input?.value.trim() === nextMessage)
+      if (composerInput) {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+        setValue?.call(composerInput, '')
+        composerInput.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
+      }
+
+      pendingAssistantReply.current = true
+      pendingUserEchoTexts.current.push(nextMessage)
+      void webchat.sendMessage(nextMessage).catch((error: unknown) => {
+        pendingAssistantReply.current = false
+        clearPendingReplyTimeout()
+        const echoIndex = pendingUserEchoTexts.current.indexOf(nextMessage)
+        if (echoIndex >= 0) pendingUserEchoTexts.current.splice(echoIndex, 1)
+        console.error('[Botpress] Could not send queued composer message:', error)
+        setFailedComposerMessage(nextMessage)
+        setIsOffline(isNetworkSendError(error))
+      })
+      armPendingReplyTimeout()
+    }
+
+    const armPendingReplyTimeout = () => {
+      clearPendingReplyTimeout()
+      pendingReplyTimeout = setTimeout(() => {
+        pendingReplyTimeout = null
+        if (!pendingAssistantReply.current || window.botpress?.conversationId !== conversationId) return
+
+        pendingAssistantReply.current = false
+        const nextMessage = queuedComposerMessages.current.shift() ?? pendingComposerDraft.current
+        pendingComposerDraft.current = null
+        queuedDraftNoticeShown.current = false
+
+        if (nextMessage) {
+          // A user echo means the previous message reached Webchat; never
+          // resend it automatically. Release only the following queued turn.
+          toast.error('Bot đang phản hồi chậm. Đang tiếp tục với tin nhắn kế tiếp trong hàng chờ.')
+          sendQueuedMessage(nextMessage)
+          return
+        }
+
+        toast.error('Bot chưa phản hồi sau 30 giây. Bạn có thể tiếp tục gửi tin nhắn hoặc thử lại.')
+      }, pendingReplyTimeoutMs)
+    }
+
     const unsubscribeSent = webchat.on('messageSent', (message: unknown) => {
-      if (typeof message === 'string' && message.trim()) pendingAssistantReply.current = true
+      if (typeof message === 'string' && message.trim()) {
+        pendingAssistantReply.current = true
+        armPendingReplyTimeout()
+      }
     })
     const unsubscribeMessage = webchat.on('message', (message: any) => {
       if (message?.conversationId !== conversationId) return
@@ -503,6 +562,7 @@ export default function ChatBot() {
       if (ownMessageIndex >= 0) {
         pendingUserEchoTexts.current.splice(ownMessageIndex, 1)
         pendingAssistantReply.current = true
+        armPendingReplyTimeout()
         if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
         return
       }
@@ -511,10 +571,12 @@ export default function ChatBot() {
         // runtime. The confirmed outgoing message is the reliable signal that
         // the bot turn is now in flight.
         pendingAssistantReply.current = true
+        armPendingReplyTimeout()
         if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
         return
       }
 
+      clearPendingReplyTimeout()
       if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
       queuedMessageFlushTimer.current = setTimeout(() => {
         pendingAssistantReply.current = false
@@ -522,32 +584,14 @@ export default function ChatBot() {
         pendingComposerDraft.current = null
         queuedDraftNoticeShown.current = false
         if (!nextMessage || window.botpress?.conversationId !== conversationId) return
-
-        const composerInput = [...composerQueueListeners.current.keys()]
-          .map((root) => root.querySelector<HTMLTextAreaElement>('.bpComposerInput'))
-          .find((input) => input?.value.trim() === nextMessage)
-        if (composerInput) {
-          const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
-          setValue?.call(composerInput, '')
-          composerInput.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
-        }
-
-        pendingAssistantReply.current = true
-        pendingUserEchoTexts.current.push(nextMessage)
-        void webchat.sendMessage(nextMessage).catch((error: unknown) => {
-          pendingAssistantReply.current = false
-          const echoIndex = pendingUserEchoTexts.current.indexOf(nextMessage)
-          if (echoIndex >= 0) pendingUserEchoTexts.current.splice(echoIndex, 1)
-          console.error('[Botpress] Could not send queued composer message:', error)
-          setFailedComposerMessage(nextMessage)
-          setIsOffline(isNetworkSendError(error))
-        })
+        sendQueuedMessage(nextMessage)
       }, 1500)
     })
 
     return () => {
       if (typeof unsubscribeSent === 'function') unsubscribeSent()
       if (typeof unsubscribeMessage === 'function') unsubscribeMessage()
+      clearPendingReplyTimeout()
       if (queuedMessageFlushTimer.current) clearTimeout(queuedMessageFlushTimer.current)
       queuedComposerMessages.current = []
       pendingUserEchoTexts.current = []
