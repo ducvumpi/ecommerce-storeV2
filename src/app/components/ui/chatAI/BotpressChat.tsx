@@ -122,6 +122,69 @@ function waitForBotpressReply(conversationId: string, timeoutMs = 10_000) {
   })
 }
 
+function isPrivateReadRequest(message: string) {
+  const normalized = message
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .toLocaleLowerCase('vi')
+
+  return /\b(?:gio\s+hang|gio\s+(?:cua\s+)?(?:toi|minh)|cart)\b/.test(normalized) ||
+    /\b(?:don\s+hang|don\s+(?:gan\s+nhat|luc\s+nay|vua\s+tra|vua\s+xem)|quay\s+lai\s+don|tra\s+cuu\s+don|xem\s+don|orders?)\b/.test(normalized)
+}
+
+async function sendAuthenticatedPrivateRead(
+  webchat: NonNullable<Window['botpress']>,
+  conversationId: string,
+  message: string,
+) {
+  if (
+    document.documentElement.dataset.chatAuthenticated === 'true' &&
+    isPrivateReadRequest(message)
+  ) {
+    const { data: { session }, error } = await supabase.auth.getSession()
+    if (error || !session?.access_token) {
+      throw new Error('Phiên đăng nhập chưa sẵn sàng. Vui lòng thử lại.')
+    }
+
+    const profileResponse = await fetch('/api/chat/profile', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+    if (!profileResponse.ok) {
+      throw new Error('Chưa đồng bộ được phiên đăng nhập với chatbot. Vui lòng thử lại.')
+    }
+
+    const { profile, chatOrderToken, chatCartToken } = await profileResponse.json()
+    if (!profile?.id || !chatOrderToken || !chatCartToken) {
+      throw new Error('Thiếu capability xác thực cho chatbot. Vui lòng thử lại.')
+    }
+    if (window.botpress?.conversationId !== conversationId) {
+      throw new Error('Botpress conversation changed while syncing authentication.')
+    }
+
+    // Refresh per-user capabilities immediately before a private read so the
+    // request does not depend on an expired conversation token or timer.
+    await webchat.sendEvent({
+      type: 'auth',
+      text: '__auth_refresh_only__',
+      email: profile.email,
+      userId: profile.id,
+      profile,
+      chatOrderToken,
+      chatCartToken,
+      isLoggedIn: true,
+      tokenRefreshOnly: true,
+    })
+  }
+
+  if (window.botpress?.conversationId !== conversationId) {
+    throw new Error('Botpress conversation changed before sending the private request.')
+  }
+  await webchat.sendMessage(message)
+}
+
 export default function ChatBot() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [botReady, setBotReady] = useState(false)
@@ -168,7 +231,9 @@ export default function ChatBot() {
     pendingAssistantReply.current = true
     pendingUserEchoTexts.current.push(message)
     try {
-      await webchat.sendMessage(message)
+      const activeConversationId = webchat.conversationId
+      if (!activeConversationId) throw new Error('Botpress conversation is not ready.')
+      await sendAuthenticatedPrivateRead(webchat, activeConversationId, message)
       setFailedComposerMessage(null)
       setIsOffline(false)
     } catch (error) {
@@ -367,12 +432,15 @@ export default function ChatBot() {
           const message = input.value.trim()
           if (!message || !webchat?.sendMessage) return
 
+          const activeConversationId = webchat.conversationId
+          if (!activeConversationId) return
+
           event.preventDefault()
           event.stopImmediatePropagation()
           pendingAssistantReply.current = true
           pendingUserEchoTexts.current.push(message)
           clearComposerInput(input)
-          void webchat.sendMessage(message).catch((error: unknown) => {
+          void sendAuthenticatedPrivateRead(webchat, activeConversationId, message).catch((error: unknown) => {
             pendingAssistantReply.current = false
             const echoIndex = pendingUserEchoTexts.current.indexOf(message)
             if (echoIndex >= 0) pendingUserEchoTexts.current.splice(echoIndex, 1)
@@ -512,7 +580,7 @@ export default function ChatBot() {
 
       pendingAssistantReply.current = true
       pendingUserEchoTexts.current.push(nextMessage)
-      void webchat.sendMessage(nextMessage).catch((error: unknown) => {
+      void sendAuthenticatedPrivateRead(webchat, conversationId, nextMessage).catch((error: unknown) => {
         pendingAssistantReply.current = false
         clearPendingReplyTimeout()
         const echoIndex = pendingUserEchoTexts.current.indexOf(nextMessage)

@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createSupabaseServer } from '@/app/libs/supabaseServer'
-import { verifyChatCartToken } from '@/app/libs/chatOrderToken'
+import { verifyChatCartToken, verifyChatOrderToken } from '@/app/libs/chatOrderToken'
 
 const privateHeaders = { 'Cache-Control': 'private, no-store' }
 
 /**
  * Returns only the current authenticated user's cart summary. Botpress uses a
- * short-lived, cart-read-only capability; user IDs supplied by the client are
+ * short-lived signed read capability; user IDs supplied by the client are
  * never accepted as authority.
  */
 export async function GET(request: Request) {
@@ -18,7 +18,14 @@ export async function GET(request: Request) {
 
   if (!user) {
     const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
-    const tokenUserId = bearer ? verifyChatCartToken(bearer) : null
+    // Older Botpress conversations may still carry the order-read capability
+    // from before the dedicated cart capability was added. Both capabilities
+    // are short-lived signed read tokens bound to the same user id; accepting
+    // the order capability here keeps those chats working without trusting a
+    // user id from the request.
+    const tokenUserId = bearer
+      ? verifyChatCartToken(bearer) ?? verifyChatOrderToken(bearer)
+      : null
     if (tokenUserId) {
       authorizedUserId = tokenUserId
       usesChatCapability = true
